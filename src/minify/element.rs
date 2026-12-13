@@ -3,7 +3,6 @@ use std::borrow::Cow;
 use crate::ast::{AttrVal, Attributes, Bytes, ElementClosingTag, NodeData, get_attr};
 use crate::minify::Ctx;
 use crate::minify::attr::{AttrMinified, minify_attr};
-use crate::minify::content::minify_content;
 use crate::spec::tag::ns::Namespace;
 use crate::spec::tag::omission::{can_omit_as_before, can_omit_as_last_node};
 use crate::whitespace::is_all_whitespace;
@@ -102,8 +101,19 @@ fn can_omit_tbody_opening_tag(
 		&& matches!(first, NodeData::Element { name, namespace: Namespace::Html, .. } if name.as_ref() == b"tr")
 }
 
+/// The content of an element whose opening tag has been written.
+pub struct ElementContent<'s> {
+	pub children: Vec<NodeData<'s>>,
+	pub namespace: Namespace,
+	pub descendant_of_pre: bool,
+	/// Whether the closing tag has to be written after the content.
+	pub closing_tag: bool,
+}
+
+/// Writes the opening tag of an element, and gives its content if it can have any. The caller
+/// has to minify that and write the closing tag, so that nested elements don't nest calls.
 #[allow(clippy::too_many_arguments)]
-pub fn minify_element(
+pub fn minify_element_start<'s>(
 	ctx: &Ctx,
 	out: &mut Vec<u8>,
 	descendant_of_pre: bool,
@@ -117,10 +127,10 @@ pub fn minify_element(
 	// If the last node of the parent is an element and it's this one.
 	is_last_child_text_or_element_node: bool,
 	tag_name: &[u8],
-	mut attributes: Attributes,
+	mut attributes: Attributes<'s>,
 	mut closing_tag: ElementClosingTag,
-	mut children: Vec<NodeData>,
-) {
+	mut children: Vec<NodeData<'s>>,
+) -> Option<ElementContent<'s>> {
 	let cfg = ctx.cfg;
 	let is_html = ns == Namespace::Html;
 
@@ -220,22 +230,13 @@ pub fn minify_element(
 
 	if closing_tag == ElementClosingTag::SelfClosing || closing_tag == ElementClosingTag::Void {
 		debug_assert!(children.is_empty());
-		return;
+		return None;
 	};
 
-	minify_content(
-		ctx,
-		out,
-		ns_of_children,
-		descendant_of_pre || (ns == Namespace::Html && tag_name == b"pre"),
-		tag_name,
+	Some(ElementContent {
 		children,
-	);
-
-	if closing_tag != ElementClosingTag::Present || can_omit_closing_tag {
-		return;
-	};
-	out.extend_from_slice(b"</");
-	out.extend_from_slice(tag_name);
-	out.push(b'>');
+		namespace: ns_of_children,
+		descendant_of_pre: descendant_of_pre || (ns == Namespace::Html && tag_name == b"pre"),
+		closing_tag: closing_tag == ElementClosingTag::Present && !can_omit_closing_tag,
+	})
 }

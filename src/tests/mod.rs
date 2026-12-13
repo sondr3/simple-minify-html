@@ -429,3 +429,21 @@ fn test_svg_text_whitespace() {
 		b"<svg><lineargradient id=a><stop offset=0 /></lineargradient></svg>",
 	);
 }
+
+#[test]
+fn test_deeply_nested_elements() {
+	// Far deeper than what fits on the call stack with a call per level, even more so on a small one.
+	let depth = 200_000;
+	let run = move || {
+		let mut src = "<div>".repeat(depth);
+		src.push('a');
+		assert_eq!(minify(src.as_bytes(), None), src.as_bytes());
+		src.push_str(&"</div>".repeat(depth));
+		assert_eq!(minify(src.as_bytes(), None), src.as_bytes());
+
+		let mut out = Vec::new();
+		crate::canonicalize(&mut out, src.as_bytes()).unwrap();
+		assert_eq!(out, src.as_bytes());
+	};
+	std::thread::Builder::new().stack_size(64 * 1024).spawn(run).unwrap().join().unwrap();
+}

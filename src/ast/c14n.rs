@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind, MatchKind};
 
-use crate::ast::{ElementClosingTag, NodeData};
+use crate::ast::{Bytes, ElementClosingTag, NodeData};
 use crate::pattern::Replacer;
 
 static TEXT_REPLACER: LazyLock<Replacer> = LazyLock::new(|| {
@@ -67,16 +67,55 @@ static UNQUOTED_REPLACER: LazyLock<Replacer> = LazyLock::new(|| {
 	)
 });
 
-pub fn c14n_serialise_ast<T: Write>(out: &mut T, node: &NodeData) -> std::io::Result<()> {
+// What is left to write, last first.
+enum Todo<'s> {
+	Node(NodeData<'s>),
+	ClosingTag(Bytes<'s>),
+}
+
+/// Writes `nodes` in a canonical form.
+///
+/// What is left to write is kept on a stack of our own instead of recursing, so that deeply
+/// nested elements can't overflow the call stack.
+pub fn c14n_serialise_ast<T: Write>(out: &mut T, nodes: Vec<NodeData>) -> std::io::Result<()> {
+	let mut todo = nodes.into_iter().rev().map(Todo::Node).collect::<Vec<_>>();
+	let res = c14n_serialise_todo(out, &mut todo);
+	// Nodes that are left after an error could be nested too deeply to be dropped as they are.
+	while let Some(left) = todo.pop() {
+		if let Todo::Node(NodeData::Element { children, .. }) = left {
+			todo.extend(children.into_iter().map(Todo::Node));
+		};
+	}
+	res
+}
+
+fn c14n_serialise_todo<'s, T: Write>(out: &mut T, todo: &mut Vec<Todo<'s>>) -> std::io::Result<()> {
+	while let Some(next) = todo.pop() {
+		let node = match next {
+			Todo::Node(node) => node,
+			Todo::ClosingTag(name) => {
+				out.write_all(b"</")?;
+				out.write_all(&name)?;
+				out.write_all(b">")?;
+				continue;
+			}
+		};
+		c14n_serialise_node(out, node, todo)?;
+	}
+	Ok(())
+}
+
+// Writes `node`, leaving its children and closing tag on `todo`.
+fn c14n_serialise_node<'s, T: Write>(out: &mut T, node: NodeData<'s>, todo: &mut Vec<Todo<'s>>) -> std::io::Result<()> {
 	match node {
 		NodeData::Bang { code, .. } => {
 			out.write_all(b"<!")?;
-			out.write_all(code)?;
+			out.write_all(&code)?;
 			out.write_all(b">")?;
 		}
 		NodeData::Comment { code, .. } => {
 			out.write_all(b"<!--")?;
-			out.write_all(code)?;
+			out.write_all(&code)?;
 			out.write_all(b"-->")?;
 		}
 		NodeData::Doctype { .. } => {
@@ -85,7 +124,7 @@ pub fn c14n_serialise_ast<T: Write>(out: &mut T, node: &NodeData) -> std::io::Re
 		}
 		NodeData::Element { attributes, closing_tag, children, name, .. } => {
 			out.write_all(b"<")?;
-			out.write_all(name)?;
+			out.write_all(&name)?;
 			let mut attrs_sorted = attributes.iter().collect::<Vec<_>>();
 			attrs_sorted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 			for (name, value) in &attrs_sorted {
@@ -111,32 +150,29 @@ pub fn c14n_serialise_ast<T: Write>(out: &mut T, node: &NodeData) -> std::io::Re
 					};
 				};
 			}
-			if closing_tag == &ElementClosingTag::SelfClosing {
+			if closing_tag == ElementClosingTag::SelfClosing {
 				out.write_all(b" /")?;
 			};
 			out.write_all(b">")?;
-			for c in children {
-				c14n_serialise_ast(out, c)?;
-			}
-			if closing_tag == &ElementClosingTag::Present {
-				out.write_all(b"</")?;
-				out.write_all(name)?;
-				out.write_all(b">")?;
+			// The closing tag is written once the children before it on the stack are.
+			if closing_tag == ElementClosingTag::Present {
+				todo.push(Todo::ClosingTag(name));
 			};
+			todo.extend(children.into_iter().rev().map(Todo::Node));
 		}
 		NodeData::Instruction { code, .. } => {
 			out.write_all(b"<?")?;
-			out.write_all(code)?;
+			out.write_all(&code)?;
 			out.write_all(b">")?;
 		}
 		NodeData::RcdataContent { typ: _, text } => {
-			out.write_all(&TEXT_REPLACER.replace_all(text))?;
+			out.write_all(&TEXT_REPLACER.replace_all(&text))?;
 		}
 		NodeData::ScriptOrStyleContent { code, .. } => {
-			out.write_all(code)?;
+			out.write_all(&code)?;
 		}
 		NodeData::Text { value } => {
-			out.write_all(&TEXT_REPLACER.replace_all(value))?;
+			out.write_all(&TEXT_REPLACER.replace_all(&value))?;
 		}
 	};
 	Ok(())

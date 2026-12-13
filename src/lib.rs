@@ -7,8 +7,6 @@ pub use crate::cfg::Cfg;
 use crate::minify::Ctx;
 use crate::minify::content::minify_content;
 use crate::parse::Parser;
-use crate::spec::tag::EMPTY_SLICE;
-use crate::spec::tag::ns::Namespace;
 
 mod ast;
 mod cfg;
@@ -43,20 +41,16 @@ mod whitespace;
 #[must_use]
 pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
 	let src = String::from_utf8_lossy(src);
-	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE);
+	let nodes = Parser::new(&src).parse();
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
 	let ctx = Ctx::new(&cfg, src.as_bytes());
-	minify_content(&ctx, &mut out, Namespace::Html, false, EMPTY_SLICE, parsed.children);
+	minify_content(&ctx, &mut out, nodes);
 	out.shrink_to_fit();
 	out
 }
 
 pub fn canonicalize<T: Write>(out: &mut T, src: &[u8]) -> std::io::Result<()> {
 	let src = String::from_utf8_lossy(src);
-	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE);
-	for c in parsed.children {
-		c14n_serialise_ast(out, &c)?;
-	}
-	Ok(())
+	c14n_serialise_ast(out, Parser::new(&src).parse())
 }

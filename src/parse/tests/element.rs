@@ -44,17 +44,16 @@ fn test_parse_tag() {
 
 #[test]
 fn test_parse_element() {
-	let mut parser = Parser::new(r#"<a b=\"c\"></a>"#);
-	let elem = parser.parse_element(Namespace::Html);
+	let nodes = Parser::new(r#"<a b=\"c\"></a>"#).parse();
 	assert_eq!(
-		elem,
-		NodeData::Element {
+		nodes,
+		vec![NodeData::Element {
 			attributes: vec![attr(b"b", br#"\"c\""#),],
 			children: vec![],
 			closing_tag: ElementClosingTag::Present,
 			name: b"a".to_vec().into(),
 			namespace: Namespace::Html,
 			next_sibling_element_name: EMPTY,
-		}
+		}]
 	);
 }

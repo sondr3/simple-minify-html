@@ -1,7 +1,9 @@
 use astral_html::State;
 use rustc_hash::FxHashMap;
 
-use crate::ast::{Bytes, EMPTY, ElementClosingTag, NodeData, RcdataContentType, ScriptOrStyleLang, get_attr};
+use crate::ast::{
+	Attributes, Bytes, EMPTY, ElementClosingTag, NodeData, RcdataContentType, ScriptOrStyleLang, get_attr,
+};
 use crate::parse::tokens::{Token, Tokens};
 use crate::spec::script::{JAVASCRIPT_MIME_TYPES, is_json_script_type};
 use crate::spec::tag::ns::Namespace;
@@ -54,24 +56,40 @@ impl Seen {
 	}
 }
 
-pub struct ParsedContent<'s> {
-	pub children: Vec<NodeData<'s>>,
-	pub closing_tag_omitted: bool,
+// What a start tag leads to.
+enum Started<'s> {
+	// An element that can't have elements as content, with its closing tag if it has one.
+	Element(NodeData<'s>),
+	// An element that is now open.
+	Open { attributes: Attributes<'s>, name: Bytes<'s>, namespace: Namespace },
 }
 
-/// Builds our tree out of astral-html's tokens, see `notes/Parsing.md` for the rules.
+// An element whose closing tag hasn't been seen yet.
+struct OpenElement<'s> {
+	attributes: Attributes<'s>,
+	name: Bytes<'s>,
+	namespace: Namespace,
+	// The namespace of the content the element is in, and the nodes of it before the element.
+	parent_namespace: Namespace,
+	previous_siblings: Vec<NodeData<'s>>,
+}
+
+/// Builds our tree out of astral-html's tokens.
+///
+/// Open elements are kept on a stack of our own instead of recursing, so that deeply nested
+/// elements can't overflow the call stack.
 pub struct Parser<'s> {
 	tokens: Tokens<'s>,
 	peeked: Option<Token<'s>>,
 	seen: Seen,
 	// How many elements of each name are open, so that an end tag can be matched against all of
 	// its ancestors without walking them.
-	open: FxHashMap<Bytes<'s>, usize>,
+	open_names: FxHashMap<Bytes<'s>, usize>,
 }
 
 impl<'s> Parser<'s> {
 	pub fn new(src: &'s str) -> Self {
-		Parser { tokens: Tokens::new(src), peeked: None, seen: Seen::default(), open: FxHashMap::default() }
+		Parser { tokens: Tokens::new(src), peeked: None, seen: Seen::default(), open_names: FxHashMap::default() }
 	}
 
 	fn fill(&mut self) {
@@ -85,17 +103,22 @@ impl<'s> Parser<'s> {
 		self.peeked.take()
 	}
 
-	// Use empty slice for `parent` if none.
-	pub fn parse_content(&mut self, ns: Namespace, parent: &[u8]) -> ParsedContent<'s> {
+	/// Parses the whole source into its top level nodes.
+	pub fn parse(mut self) -> Vec<NodeData<'s>> {
 		use ContentType::*;
 
-		// We assume the closing tag has been omitted until we see one explicitly before EOF (or it has been omitted as per the spec).
-		let mut closing_tag_omitted = true;
+		let mut open = Vec::<OpenElement<'s>>::new();
+		// The nodes and namespace of the content of the innermost open element.
 		let mut nodes = Vec::<NodeData<'s>>::new();
+		let mut ns = Namespace::Html;
 		loop {
 			self.fill();
+			// An empty slice if none.
+			let parent: &[u8] = open.last().map_or(&[], |element| &element.name);
 			let typ = match &self.peeked {
-				None => break,
+				None if open.is_empty() => break,
+				// The end of the source closes everything that is still open.
+				None => OmittedClosingTag,
 				Some(Token::Start { name, .. }) => {
 					let typ = if can_omit_as_before(parent, name) {
 						// The upcoming opening tag implicitly closes the current element e.g. `<tr><td>(current position)<td>`.
@@ -111,7 +134,7 @@ impl<'s> Parser<'s> {
 						IgnoredTag
 					} else if parent == name.as_ref() {
 						ClosingTag
-					} else if self.open.contains_key(name) {
+					} else if self.open_names.contains_key(name) {
 						// The upcoming closing tag is for an ancestor, so it closes the current element too
 						// e.g. `<table><tr><td>(current position)</table>`. It is left for that ancestor.
 						OmittedClosingTag
@@ -124,12 +147,43 @@ impl<'s> Parser<'s> {
 				Some(_) => Leaf,
 			};
 			match typ {
-				OpeningTag => nodes.push(self.parse_element(ns)),
-				ClosingTag => {
-					closing_tag_omitted = false;
-					break;
+				OpeningTag => match self.parse_start_tag(ns) {
+					Started::Element(node) => nodes.push(node),
+					Started::Open { attributes, name, namespace } => {
+						*self.open_names.entry(name.clone()).or_default() += 1;
+						let parent_namespace = std::mem::replace(&mut ns, namespace.of_children(&name, &attributes));
+						let previous_siblings = std::mem::take(&mut nodes);
+						open.push(OpenElement { attributes, name, namespace, parent_namespace, previous_siblings });
+					}
+				},
+				// We assume the closing tag has been omitted unless we see one explicitly.
+				ClosingTag | OmittedClosingTag => {
+					let element = open.pop().expect("a tag can only close an open element");
+					if typ == ClosingTag {
+						let closing_tag = self.next();
+						debug_assert_eq!(closing_tag, Some(Token::End { name: element.name.clone() }));
+					};
+					if let Some(count) = self.open_names.get_mut(&element.name) {
+						*count -= 1;
+						if *count == 0 {
+							self.open_names.remove(&element.name);
+						}
+					};
+					ns = element.parent_namespace;
+					let children = std::mem::replace(&mut nodes, element.previous_siblings);
+					nodes.push(NodeData::Element {
+						attributes: element.attributes,
+						children,
+						closing_tag: if typ == ClosingTag {
+							ElementClosingTag::Present
+						} else {
+							ElementClosingTag::Omitted
+						},
+						name: element.name,
+						namespace: element.namespace,
+						next_sibling_element_name: EMPTY,
+					});
 				}
-				OmittedClosingTag => break,
 				IgnoredTag => drop(self.next()),
 				Leaf => match self.next().unwrap() {
 					// Due to dropped malformed code, it's possible for two or more text nodes to be contiguous. Ensure they always get merged into one.
@@ -147,18 +201,21 @@ impl<'s> Parser<'s> {
 				},
 			};
 		}
-		ParsedContent { children: nodes, closing_tag_omitted }
+		nodes
 	}
 
-	// Content of elements where the tokenizer only emits text until the matching closing tag.
-	fn parse_raw_content(
+	// Content of elements where the tokenizer only emits text until the matching closing tag,
+	// which is consumed as well if there is one.
+	fn parse_raw_element(
 		&mut self,
 		state: State,
-		name: &[u8],
+		attributes: Attributes<'s>,
+		name: Bytes<'s>,
+		namespace: Namespace,
 		node: impl FnOnce(Bytes<'s>) -> NodeData<'s>,
-	) -> ParsedContent<'s> {
+	) -> NodeData<'s> {
 		debug_assert!(self.peeked.is_none());
-		self.tokens.set_state(state, name);
+		self.tokens.set_state(state, &name);
 		let mut text = EMPTY;
 		loop {
 			self.fill();
@@ -171,42 +228,52 @@ impl<'s> Parser<'s> {
 				}
 			}
 		}
-		self.fill();
-		ParsedContent {
+		let closing_tag = if matches!(self.peeked, Some(Token::End { .. })) {
+			let closing_tag = self.next();
+			debug_assert_eq!(closing_tag, Some(Token::End { name: name.clone() }));
+			ElementClosingTag::Present
+		} else {
+			ElementClosingTag::Omitted
+		};
+		NodeData::Element {
+			attributes,
 			children: vec![node(text)],
-			closing_tag_omitted: !matches!(self.peeked, Some(Token::End { .. })),
+			closing_tag,
+			name,
+			namespace,
+			next_sibling_element_name: EMPTY,
 		}
 	}
 
 	// A start tag must be next.
-	pub fn parse_element(&mut self, ns: Namespace) -> NodeData<'s> {
-		let Some(Token::Start { name: elem_name, attributes, self_closing }) = self.next() else {
-			unreachable!("parse_element called without a start tag next");
+	fn parse_start_tag(&mut self, ns: Namespace) -> Started<'s> {
+		let Some(Token::Start { name, attributes, self_closing }) = self.next() else {
+			unreachable!("parse_start_tag called without a start tag next");
 		};
 
 		// Embedded svg and math tags are immediately in their own namespace and must be parsed as such.
-		let ns = ns.of_element(&elem_name);
+		let ns = ns.of_element(&name);
 
 		// Only foreign elements can be self closed.
 		let closing_tag = if self_closing && ns != Namespace::Html {
 			Some(ElementClosingTag::SelfClosing)
-		} else if VOID_TAGS.contains(elem_name.as_ref()) {
+		} else if VOID_TAGS.contains(name.as_ref()) {
 			Some(ElementClosingTag::Void)
 		} else {
 			None
 		};
 		if let Some(closing_tag) = closing_tag {
-			return NodeData::Element {
+			return Started::Element(NodeData::Element {
 				attributes,
 				children: Vec::new(),
 				closing_tag,
-				name: elem_name,
+				name,
 				namespace: ns,
 				next_sibling_element_name: EMPTY,
-			};
+			});
 		};
 
-		let ParsedContent { closing_tag_omitted, children } = match (ns, elem_name.as_ref()) {
+		Started::Element(match (ns, name.as_ref()) {
 			(_, b"script") => {
 				let lang = match get_attr(&attributes, b"type") {
 					Some(typ) if typ.as_slice() == b"module" => ScriptOrStyleLang::JSModule,
@@ -214,45 +281,21 @@ impl<'s> Parser<'s> {
 					Some(mime) if !JAVASCRIPT_MIME_TYPES.contains(mime.as_slice()) => ScriptOrStyleLang::Data,
 					_ => ScriptOrStyleLang::JS,
 				};
-				self.parse_raw_content(State::ScriptData, &elem_name, |code| NodeData::ScriptOrStyleContent {
+				self.parse_raw_element(State::ScriptData, attributes, name, ns, |code| NodeData::ScriptOrStyleContent {
 					code,
 					lang,
 				})
 			}
-			(_, b"style") => self.parse_raw_content(State::Rawtext, &elem_name, |code| {
+			(_, b"style") => self.parse_raw_element(State::Rawtext, attributes, name, ns, |code| {
 				NodeData::ScriptOrStyleContent { code, lang: ScriptOrStyleLang::CSS }
 			}),
-			(Namespace::Html, b"textarea") => self.parse_raw_content(State::Rcdata, &elem_name, |text| {
+			(Namespace::Html, b"textarea") => self.parse_raw_element(State::Rcdata, attributes, name, ns, |text| {
 				NodeData::RcdataContent { typ: RcdataContentType::Textarea, text }
 			}),
-			(Namespace::Html, b"title") => self.parse_raw_content(State::Rcdata, &elem_name, |text| {
+			(Namespace::Html, b"title") => self.parse_raw_element(State::Rcdata, attributes, name, ns, |text| {
 				NodeData::RcdataContent { typ: RcdataContentType::Title, text }
 			}),
-			_ => {
-				*self.open.entry(elem_name.clone()).or_default() += 1;
-				let content = self.parse_content(ns.of_children(&elem_name, &attributes), &elem_name);
-				if let Some(count) = self.open.get_mut(&elem_name) {
-					*count -= 1;
-					if *count == 0 {
-						self.open.remove(&elem_name);
-					}
-				}
-				content
-			}
-		};
-
-		if !closing_tag_omitted {
-			let closing_tag = self.next();
-			debug_assert_eq!(closing_tag, Some(Token::End { name: elem_name.clone() }));
-		};
-
-		NodeData::Element {
-			attributes,
-			children,
-			closing_tag: if closing_tag_omitted { ElementClosingTag::Omitted } else { ElementClosingTag::Present },
-			name: elem_name,
-			namespace: ns,
-			next_sibling_element_name: EMPTY,
-		}
+			_ => return Started::Open { attributes, name, namespace: ns },
+		})
 	}
 }
