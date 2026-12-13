@@ -1,0 +1,12 @@
+[tools]
+hk = "latest"
+tombi = "latest"
+
+[settings]
+lockfile = true
+
+[env]
+HK_MISE = 1
+
+[hooks]
+postinstall = "hk install --mise"
