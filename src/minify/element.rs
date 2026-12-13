@@ -1,10 +1,10 @@
 use std::borrow::Cow;
 
-use crate::ast::{AttrVal, Attributes, Bytes, ElementClosingTag, NodeData, get_attr};
+use crate::ast::{AttrVal, Attributes, Bytes, ElementKind, Event, get_attr};
 use crate::minify::Ctx;
 use crate::minify::attr::{AttrMinified, minify_attr};
+use crate::parse::Parser;
 use crate::spec::tag::ns::Namespace;
-use crate::spec::tag::omission::can_omit_as_last_node;
 use crate::whitespace::is_all_whitespace;
 
 /// The encoding declared by `<meta http-equiv=content-type content=...>`, if that is all the
@@ -56,7 +56,7 @@ fn input_value_defaults_to_empty(attributes: &[(Bytes, AttrVal)]) -> bool {
 ///
 /// Only names that are always parsed as SVG elements inside `<svg>` are listed, and none where
 /// whitespace is content.
-fn can_self_close_svg_element(name: &[u8]) -> bool {
+pub fn can_self_close_svg_element(name: &[u8]) -> bool {
 	matches!(
 		name,
 		b"animate"
@@ -80,59 +80,50 @@ fn can_self_close_svg_element(name: &[u8]) -> bool {
 	) || (name.starts_with(b"fe") && name.iter().all(u8::is_ascii_lowercase))
 }
 
-/// Whether the start tag of a `<tbody>` without attributes can be left out.
-///
-/// It is implied by a `<tr>`, as long as the parser isn't already in another table section or in
-/// a row at that point.
-fn can_omit_tbody_opening_tag(
-	descendant_of_pre: bool,
-	parent: &[u8],
-	previous_sibling: &[u8],
-	children: &[NodeData],
-) -> bool {
-	let first = match children {
-		// Whitespace before the row is removed.
-		[NodeData::Text { value }, first, ..] if !descendant_of_pre && is_all_whitespace(value) => first,
-		[first, ..] => first,
-		[] => return false,
+/// Whether the content of an element starts with a `<tr>`, which is what lets the start tag of a
+/// `<tbody>` be left out.
+pub fn starts_with_row(parser: &mut Parser, descendant_of_pre: bool) -> bool {
+	// Whitespace before the row is removed.
+	let whitespace =
+		!descendant_of_pre && matches!(parser.peek(0), Some(Event::Text { value }) if is_all_whitespace(value));
+	matches!(
+		parser.peek(usize::from(whitespace)),
+		Some(Event::Start { name, namespace: Namespace::Html, .. }) if name.as_ref() == b"tr"
+	)
+}
+
+/// Whether an element has a closing tag and nothing but whitespace before it, in which case all
+/// of it is consumed. This is what lets an SVG element be written as `<name/>`.
+pub fn consume_if_empty(parser: &mut Parser) -> bool {
+	let whitespace = matches!(parser.peek(0), Some(Event::Text { value }) if is_all_whitespace(value));
+	let empty = matches!(parser.peek(usize::from(whitespace)), Some(Event::End { omitted: false }));
+	if empty {
+		for _ in 0..=usize::from(whitespace) {
+			parser.next();
+		}
 	};
-	parent == b"table"
-		&& matches!(previous_sibling, b"" | b"caption" | b"colgroup")
-		&& matches!(first, NodeData::Element { name, namespace: Namespace::Html, .. } if name.as_ref() == b"tr")
+	empty
 }
 
-/// The content of an element whose opening tag has been written.
-pub struct ElementContent<'s> {
-	pub children: Vec<NodeData<'s>>,
-	pub namespace: Namespace,
-	pub descendant_of_pre: bool,
-	/// Whether the closing tag has to be written after the content.
-	pub closing_tag: bool,
-}
-
-/// Writes the opening tag of an element, and gives its content if it can have any. The caller
-/// has to minify that and write the closing tag, so that nested elements don't nest calls.
+/// Writes the opening tag of an element, and gives the namespace of its content. The caller has
+/// to minify that and write the closing tag, as none of it is known yet.
 #[allow(clippy::too_many_arguments)]
 pub fn minify_element_start<'s>(
 	ctx: &Ctx,
 	out: &mut Vec<u8>,
 	// What is in it is of no use, it is only passed for its allocation.
 	attrs: &mut Vec<(Bytes<'s>, AttrMinified<'s>)>,
-	descendant_of_pre: bool,
 	ns: Namespace,
 	// Use an empty slice if none.
 	parent: &[u8],
 	// Use an empty slice if there is no element before this one in the parent.
 	previous_sibling_element_tag_name: &[u8],
-	// If the next element or text sibling node is an element that closes this one.
-	closed_by_next_sibling: bool,
-	// If the last node of the parent is an element and it's this one.
-	is_last_child_text_or_element_node: bool,
+	// Whether the content of the element starts with a `<tr>`, only needed for a `<tbody>`.
+	starts_with_row: bool,
 	tag_name: &[u8],
 	mut attributes: Attributes<'s>,
-	mut closing_tag: ElementClosingTag,
-	mut children: Vec<NodeData<'s>>,
-) -> Option<ElementContent<'s>> {
+	kind: ElementKind,
+) -> Namespace {
 	let cfg = ctx.cfg;
 	let is_html = ns == Namespace::Html;
 
@@ -146,15 +137,6 @@ pub fn minify_element_start<'s>(
 	let ns_of_children = ns.of_children(tag_name, &attributes);
 
 	let drop_empty_value = is_html && tag_name == b"input" && input_value_defaults_to_empty(&attributes);
-
-	if ns == Namespace::Svg
-		&& closing_tag == ElementClosingTag::Present
-		&& can_self_close_svg_element(tag_name)
-		&& children.iter().all(|c| matches!(c, NodeData::Text { value } if is_all_whitespace(value)))
-	{
-		closing_tag = ElementClosingTag::SelfClosing;
-		children.clear();
-	};
 
 	// Output quoted attributes, followed by unquoted, to optimise space omission between attributes.
 	attrs.clear();
@@ -184,14 +166,15 @@ pub fn minify_element_start<'s>(
 		&& !has_attributes
 		&& match tag_name {
 			b"html" | b"head" => !cfg.keep_html_and_head_opening_tags,
+			// It is implied by a `<tr>`, as long as the parser isn't already in another table section or in a row
+			// at that point.
 			b"tbody" => {
-				can_omit_tbody_opening_tag(descendant_of_pre, parent, previous_sibling_element_tag_name, &children)
+				starts_with_row
+					&& parent == b"table"
+					&& matches!(previous_sibling_element_tag_name, b"" | b"caption" | b"colgroup")
 			}
 			_ => false,
 		};
-	let can_omit_closing_tag = !cfg.keep_closing_tags
-		&& (closed_by_next_sibling || (is_last_child_text_or_element_node && can_omit_as_last_node(parent, tag_name)));
-
 	if !can_omit_opening_tag {
 		out.push(b'<');
 		out.extend_from_slice(tag_name);
@@ -205,7 +188,7 @@ pub fn minify_element_start<'s>(
 			};
 		}
 
-		if closing_tag == ElementClosingTag::SelfClosing {
+		if kind == ElementKind::SelfClosing {
 			// Write a space only if the last attribute is unquoted.
 			if attrs.last().is_some_and(|(_, value)| !value.quoted()) {
 				out.push(b' ');
@@ -215,15 +198,5 @@ pub fn minify_element_start<'s>(
 		out.push(b'>');
 	}
 
-	if closing_tag == ElementClosingTag::SelfClosing || closing_tag == ElementClosingTag::Void {
-		debug_assert!(children.is_empty());
-		return None;
-	};
-
-	Some(ElementContent {
-		children,
-		namespace: ns_of_children,
-		descendant_of_pre: descendant_of_pre || (ns == Namespace::Html && tag_name == b"pre"),
-		closing_tag: closing_tag == ElementClosingTag::Present && !can_omit_closing_tag,
-	})
+	ns_of_children
 }

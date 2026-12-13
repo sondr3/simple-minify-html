@@ -11,7 +11,7 @@ fn bytes(s: Cow<str>) -> Bytes {
 	}
 }
 
-/// What the tree builder in `parse/mod.rs` consumes. Tag and attribute names are lowercased and
+/// What the parser in `parse/mod.rs` consumes. Tag and attribute names are lowercased and
 /// character references are already decoded by the tokenizer.
 #[derive(Debug, Eq, PartialEq)]
 pub enum Token<'s> {

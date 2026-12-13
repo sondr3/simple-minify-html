@@ -2,7 +2,7 @@
 
 use std::io::Write;
 
-use crate::ast::c14n::c14n_serialise_ast;
+use crate::ast::c14n::c14n_serialise;
 pub use crate::cfg::Cfg;
 pub use crate::error::Error;
 use crate::minify::Ctx;
@@ -60,11 +60,10 @@ pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Result<Vec<u8>, Error> {
 /// ```
 #[must_use]
 pub fn minify_str(src: &str, cfg: Option<Cfg>) -> Vec<u8> {
-	let nodes = Parser::new(src).parse();
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
 	let ctx = Ctx::new(&cfg, src.as_bytes());
-	minify_content(&ctx, &mut out, nodes);
+	minify_content(&ctx, &mut out, Parser::new(src));
 	out.shrink_to_fit();
 	out
 }
@@ -78,5 +77,5 @@ pub fn minify_str(src: &str, cfg: Option<Cfg>) -> Vec<u8> {
 /// code is not valid UTF-8.
 pub fn canonicalize<T: Write>(out: &mut T, src: &[u8]) -> std::io::Result<()> {
 	let src = std::str::from_utf8(src).map_err(Error::from)?;
-	c14n_serialise_ast(out, Parser::new(src).parse())
+	c14n_serialise(out, Parser::new(src))
 }

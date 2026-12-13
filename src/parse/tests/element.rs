@@ -1,4 +1,4 @@
-use crate::ast::{AttrVal, Bytes, ElementClosingTag, NodeData};
+use crate::ast::{AttrVal, Bytes, ElementKind, Event};
 use crate::parse::Parser;
 use crate::parse::tokens::Token;
 use crate::spec::tag::ns::Namespace;
@@ -17,7 +17,7 @@ fn test_parse_tag() {
 				 =
 			"password"  "a"  = "  b  "   :cd  /e /=fg 	= /\h /i/ /j/k/l m=n=o q==\r/s/ / t] = /u  / w=//>"###,
 	);
-	let tag = parser.next().unwrap();
+	let tag = parser.next_token().unwrap();
 	assert_eq!(
 		tag,
 		Token::Start {
@@ -44,16 +44,37 @@ fn test_parse_tag() {
 
 #[test]
 fn test_parse_element() {
-	let nodes = Parser::new(r#"<a b=\"c\"></a>"#).parse();
+	let mut parser = Parser::new(r#"<a b=\"c\">d<br>e</a>"#);
+	let events = std::iter::from_fn(|| parser.next()).collect::<Vec<_>>();
 	assert_eq!(
-		nodes,
-		vec![NodeData::Element {
-			attributes: vec![attr(b"b", br#"\"c\""#),],
-			children: vec![],
-			closing_tag: ElementClosingTag::Present,
-			name: b"a".to_vec().into(),
-			namespace: Namespace::Html,
-			closed_by_next_sibling: false,
-		}]
+		events,
+		vec![
+			Event::Start {
+				attributes: vec![attr(b"b", br#"\"c\""#),],
+				kind: ElementKind::Open,
+				name: b"a".to_vec().into(),
+				namespace: Namespace::Html,
+			},
+			Event::Text { value: b"d".to_vec().into() },
+			Event::Start {
+				attributes: vec![],
+				kind: ElementKind::Void,
+				name: b"br".to_vec().into(),
+				namespace: Namespace::Html,
+			},
+			Event::Text { value: b"e".to_vec().into() },
+			Event::End { omitted: false },
+		]
 	);
+}
+
+#[test]
+fn test_peek() {
+	let mut parser = Parser::new("a<p>b</p>");
+	assert_eq!(parser.peek(2), Some(&Event::Text { value: b"b".as_slice().into() }));
+	assert_eq!(parser.peek(0), Some(&Event::Text { value: b"a".as_slice().into() }));
+	assert_eq!(parser.peek(3), Some(&Event::End { omitted: false }));
+	assert_eq!(parser.peek(4), None);
+	assert_eq!(std::iter::from_fn(|| parser.next()).count(), 4);
+	assert_eq!(parser.peek(0), None);
 }

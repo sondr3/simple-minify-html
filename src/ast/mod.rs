@@ -6,11 +6,14 @@ use crate::spec::tag::ns::Namespace;
 
 pub mod c14n;
 
+/// What follows the opening tag of an element.
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
-pub enum ElementClosingTag {
-	Omitted,
-	Present,
+pub enum ElementKind {
+	/// Content, up to the [`Event::End`] of the element.
+	Open,
+	/// Nothing, as the element was self closed, which only elements that aren't HTML can be.
 	SelfClosing,
+	/// Nothing, as the element never has content.
 	Void,
 }
 
@@ -69,9 +72,10 @@ pub enum RcdataContentType {
 	Title,
 }
 
-// Derive Eq for testing.
-#[derive(Eq, PartialEq)]
-pub enum NodeData<'s> {
+/// A piece of the document, in the order of the source. Elements are not nested: what is between
+/// an [`Event::Start`] that is open and the [`Event::End`] matching it is the content of the element.
+#[derive(Eq, PartialEq, Debug)]
+pub enum Event<'s> {
 	Bang {
 		code: Bytes<'s>,
 		// If the source unexpectedly ended before `>`, we can't add it, as otherwise output could be longer than source.
@@ -86,21 +90,14 @@ pub enum NodeData<'s> {
 		// If the source unexpectedly ended before `>`, we can't add it, as otherwise output could be longer than source.
 		ended: bool,
 	},
-	Element {
-		attributes: Attributes<'s>,
-		children: Vec<NodeData<'s>>,
+	// The end of the innermost open element.
+	End {
 		// If the source doesn't have a closing tag, then we can't add one, as otherwise output could be longer than source.
-		closing_tag: ElementClosingTag,
-		name: Bytes<'s>,
-		namespace: Namespace,
-		// WARNING: This should only be set during minification, as minification can alter tree (e.g. remove text nodes completely).
-		// Whether the next text or element sibling is an element that closes this one, so that its closing tag can be
-		// omitted. It should be false on creation.
-		closed_by_next_sibling: bool,
+		omitted: bool,
 	},
 	Instruction {
-		code: Bytes<'s>,
 		// Everything between `<?` and `>`, including any trailing `?`.
+		code: Bytes<'s>,
 		ended: bool,
 	},
 	// <title> or <textarea> element contents.
@@ -113,54 +110,14 @@ pub enum NodeData<'s> {
 		code: Bytes<'s>,
 		lang: ScriptOrStyleLang,
 	},
+	Start {
+		attributes: Attributes<'s>,
+		kind: ElementKind,
+		name: Bytes<'s>,
+		namespace: Namespace,
+	},
+	// Contiguous text is always a single event.
 	Text {
 		value: Bytes<'s>,
 	},
-}
-
-impl Debug for NodeData<'_> {
-	fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-		match self {
-			NodeData::Bang { code, ended } => f
-				.debug_struct("Bang")
-				.field("code", &from_utf8(code).unwrap().to_string())
-				.field("ended", ended)
-				.finish(),
-			NodeData::Comment { code, ended } => f
-				.debug_struct("Comment")
-				.field("code", &from_utf8(code).unwrap().to_string())
-				.field("ended", ended)
-				.finish(),
-			NodeData::Doctype { ended } => f.debug_struct("Doctype").field("ended", ended).finish(),
-			NodeData::Element { attributes, children, closing_tag, name, namespace, closed_by_next_sibling } => f
-				.debug_struct("Element")
-				.field("tag", &{
-					let mut out = format!("{:?}:{}", namespace, from_utf8(name).unwrap());
-					for (n, v) in attributes {
-						out.push_str(format!(" {}={:?}", from_utf8(n).unwrap(), v).as_str());
-					}
-					out
-				})
-				.field("children", children)
-				.field("closing_tag", closing_tag)
-				.field("closed_by_next_sibling", closed_by_next_sibling)
-				.finish(),
-			NodeData::Instruction { code, ended } => f
-				.debug_struct("Instruction")
-				.field("code", &from_utf8(code).unwrap().to_string())
-				.field("ended", ended)
-				.finish(),
-			NodeData::RcdataContent { typ, text } => f
-				.debug_struct("RcdataContent")
-				.field("typ", typ)
-				.field("text", &from_utf8(text).unwrap().to_string())
-				.finish(),
-			NodeData::ScriptOrStyleContent { code, lang } => f
-				.debug_struct("ScriptOrStyleContent")
-				.field("code", &from_utf8(code).unwrap().to_string())
-				.field("lang", lang)
-				.finish(),
-			NodeData::Text { value } => f.write_str(from_utf8(value).unwrap()),
-		}
-	}
 }
