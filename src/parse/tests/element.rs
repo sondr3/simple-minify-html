@@ -1,14 +1,15 @@
 use crate::{
-    ast::{AttrVal, Attributes, EMPTY, ElementClosingTag, NodeData},
+    ast::{AttrVal, Bytes, EMPTY, ElementClosingTag, NodeData},
     parse::{Parser, tokens::Token},
     spec::tag::{EMPTY_SLICE, ns::Namespace},
 };
 
-fn val(v: &[u8]) -> AttrVal {
-    AttrVal {
-        value: v.to_vec().into(),
+fn attr(name: &[u8], value: &[u8]) -> (Bytes<'static>, AttrVal<'static>) {
+    let value = AttrVal {
+        value: value.to_vec().into(),
         quote: None,
-    }
+    };
+    (name.to_vec().into(), value)
 }
 
 #[test]
@@ -24,23 +25,21 @@ fn test_parse_tag() {
     assert_eq!(
         tag,
         Token::Start {
-            attributes: {
-                let mut map = Attributes::new();
-                map.push((b"type".to_vec().into(), val(b"password")));
-                map.push((b"\"a\"".to_vec().into(), val(b"  b  ")));
-                map.push((b":cd".to_vec().into(), val(b"")));
-                map.push((b"e".to_vec().into(), val(b"")));
-                map.push((b"=fg".to_vec().into(), val(b"/\\h")));
-                map.push((b"i".to_vec().into(), val(b"")));
-                map.push((b"j".to_vec().into(), val(b"")));
-                map.push((b"k".to_vec().into(), val(b"")));
-                map.push((b"l".to_vec().into(), val(b"")));
-                map.push((b"m".to_vec().into(), val(b"n=o")));
-                map.push((b"q".to_vec().into(), val(b"=\\r/s/")));
-                map.push((b"t]".to_vec().into(), val(b"/u")));
-                map.push((b"w".to_vec().into(), val(b"//")));
-                map
-            },
+            attributes: vec![
+                attr(b"type", b"password"),
+                attr(b"\"a\"", b"  b  "),
+                attr(b":cd", b""),
+                attr(b"e", b""),
+                attr(b"=fg", b"/\\h"),
+                attr(b"i", b""),
+                attr(b"j", b""),
+                attr(b"k", b""),
+                attr(b"l", b""),
+                attr(b"m", b"n=o"),
+                attr(b"q", b"=\\r/s/"),
+                attr(b"t]", b"/u"),
+                attr(b"w", b"//"),
+            ],
             name: b"input".to_vec().into(),
             self_closing: false,
         }
@@ -54,11 +53,7 @@ fn test_parse_element() {
     assert_eq!(
         elem,
         NodeData::Element {
-            attributes: {
-                let mut map = Attributes::new();
-                map.push((b"b".to_vec().into(), val(br#"\"c\""#)));
-                map
-            },
+            attributes: vec![attr(b"b", br#"\"c\""#),],
             children: vec![],
             closing_tag: ElementClosingTag::Present,
             name: b"a".to_vec().into(),

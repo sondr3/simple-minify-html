@@ -55,15 +55,14 @@ pub fn minify_content(
         let n = &mut next_nodes[0];
         match n {
             NodeData::Element { name, .. } => {
-                if index_of_last_nonempty_text_or_elem > -1 {
-                    if let NodeData::Element {
+                if index_of_last_nonempty_text_or_elem > -1
+                    && let NodeData::Element {
                         next_sibling_element_name,
                         ..
                     } = &mut previous_nodes[index_of_last_nonempty_text_or_elem as usize]
-                    {
-                        debug_assert!(next_sibling_element_name.is_empty());
-                        next_sibling_element_name.clone_from(name);
-                    };
+                {
+                    debug_assert!(next_sibling_element_name.is_empty());
+                    next_sibling_element_name.clone_from(name);
                 };
                 found_first_text_or_elem = true;
                 index_of_last_nonempty_text_or_elem = i as isize;
@@ -94,12 +93,12 @@ pub fn minify_content(
             _ => {}
         };
     }
-    if trim && index_of_last_text_or_elem > -1 {
-        if let NodeData::Text { value } =
+    if trim
+        && index_of_last_text_or_elem > -1
+        && let NodeData::Text { value } =
             nodes.get_mut(index_of_last_text_or_elem as usize).unwrap()
-        {
-            right_trim(value);
-        };
+    {
+        right_trim(value);
     }
 
     for (i, c) in nodes.into_iter().enumerate() {
