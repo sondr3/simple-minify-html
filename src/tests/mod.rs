@@ -11,7 +11,7 @@ use crate::tests::helpers::create_common_js_test_data;
 use crate::tests::helpers::create_common_test_data;
 
 pub fn eval_with_cfg(src: &'static [u8], expected: &'static [u8], cfg: Cfg) {
-	let min = minify(&src, Some(cfg));
+	let min = minify(&src, Some(cfg)).unwrap();
 	assert_eq!(from_utf8(&min).unwrap(), from_utf8(expected).unwrap(),);
 }
 
@@ -437,13 +437,30 @@ fn test_deeply_nested_elements() {
 	let run = move || {
 		let mut src = "<div>".repeat(depth);
 		src.push('a');
-		assert_eq!(minify(src.as_bytes(), None), src.as_bytes());
+		assert_eq!(minify(src.as_bytes(), None).unwrap(), src.as_bytes());
 		src.push_str(&"</div>".repeat(depth));
-		assert_eq!(minify(src.as_bytes(), None), src.as_bytes());
+		assert_eq!(minify(src.as_bytes(), None).unwrap(), src.as_bytes());
 
 		let mut out = Vec::new();
 		crate::canonicalize(&mut out, src.as_bytes()).unwrap();
 		assert_eq!(out, src.as_bytes());
 	};
 	std::thread::Builder::new().stack_size(64 * 1024).spawn(run).unwrap().join().unwrap();
+}
+
+#[test]
+fn test_source_that_is_not_utf8() {
+	// Latin-1, which would be corrupted if it was minified as UTF-8.
+	let src = b"<meta charset=iso-8859-1><p>caf\xe9</p>";
+	let Err(crate::Error::InvalidUtf8(err)) = minify(src, None) else {
+		panic!("source that is not UTF-8 was minified");
+	};
+	assert_eq!(err.valid_up_to(), 31);
+
+	let mut out = Vec::new();
+	let err = crate::canonicalize(&mut out, src).unwrap_err();
+	assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
+	assert!(out.is_empty());
+
+	assert_eq!(minify("<p>caf\u{e9}</p>".as_bytes(), None).unwrap(), "<p>caf\u{e9}".as_bytes());
 }

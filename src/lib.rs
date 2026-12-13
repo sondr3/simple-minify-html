@@ -4,6 +4,7 @@ use std::io::Write;
 
 use crate::ast::c14n::c14n_serialise_ast;
 pub use crate::cfg::Cfg;
+pub use crate::error::Error;
 use crate::minify::Ctx;
 use crate::minify::content::minify_content;
 use crate::parse::Parser;
@@ -11,6 +12,7 @@ use crate::parse::Parser;
 mod ast;
 mod cfg;
 mod entity;
+mod error;
 mod minify;
 mod parse;
 mod pattern;
@@ -35,22 +37,33 @@ mod whitespace;
 /// let mut code: &[u8] = b"<p>  Hello, world!  </p>";
 /// let mut cfg = Cfg::new();
 /// cfg.keep_comments = true;
-/// let minified = minify(&code, Some(cfg));
+/// let minified = minify(&code, Some(cfg)).unwrap();
 /// assert_eq!(minified, b"<p>Hello, world!".to_vec());
 /// ```
-#[must_use]
-pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
-	let src = String::from_utf8_lossy(src);
-	let nodes = Parser::new(&src).parse();
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidUtf8`] if the source code is not valid UTF-8, as code in another encoding
+/// can't be minified without corrupting it.
+pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Result<Vec<u8>, Error> {
+	let src = std::str::from_utf8(src)?;
+	let nodes = Parser::new(src).parse();
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
 	let ctx = Ctx::new(&cfg, src.as_bytes());
 	minify_content(&ctx, &mut out, nodes);
 	out.shrink_to_fit();
-	out
+	Ok(out)
 }
 
+/// Writes UTF-8 HTML code in a canonical form.
+///
+/// # Errors
+///
+/// Returns an error if writing to `out` fails, or one of the kind
+/// [`InvalidData`](std::io::ErrorKind::InvalidData) holding [`Error::InvalidUtf8`] if the source
+/// code is not valid UTF-8.
 pub fn canonicalize<T: Write>(out: &mut T, src: &[u8]) -> std::io::Result<()> {
-	let src = String::from_utf8_lossy(src);
-	c14n_serialise_ast(out, Parser::new(&src).parse())
+	let src = std::str::from_utf8(src).map_err(Error::from)?;
+	c14n_serialise_ast(out, Parser::new(src).parse())
 }
