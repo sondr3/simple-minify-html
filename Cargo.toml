@@ -4,7 +4,7 @@ description = "Extremely fast and simple fork of minify-html"
 license = "MIT"
 homepage = "https://github.com/sondr3/simple-minify-html"
 readme = "README.md"
-keywords = ["html", "compress", "minifier", "js", "css"]
+keywords = ["compress", "css", "html", "js", "minifier"]
 categories = ["compression", "development-tools::build-utils", "web-programming"]
 repository = "https://github.com/sondr3/simple-minify-html.git"
 version = "0.17.2"
@@ -21,13 +21,13 @@ js = ["dep:oxc_minifier", "oxc_allocator", "oxc_codegen", "oxc_mangler", "oxc_pa
 
 [dependencies]
 aho-corasick = "1.1"
+astral-html = "=0.0.4"
 lightningcss = { version = "1.0.0-alpha.67", optional = true }
 memchr = "2"
-oxc_minifier = { version = "0.77.0", optional = true }
 oxc_allocator = { version = "0.77.0", optional = true }
 oxc_codegen = { version = "0.77.0", optional = true }
 oxc_mangler = { version = "0.77.0", optional = true }
+oxc_minifier = { version = "0.77.0", optional = true }
 oxc_parser = { version = "0.77.0", optional = true }
 oxc_span = { version = "0.77.0", optional = true }
 rustc-hash = "2.1.1"
-astral-html = "=0.0.4"

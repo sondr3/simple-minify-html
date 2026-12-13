@@ -3,108 +3,93 @@ use std::borrow::Cow;
 use crate::ast::Bytes;
 
 pub fn trimmed(val: &[u8]) -> &[u8] {
-    let mut start = 0;
-    while val
-        .get(start)
-        .filter(|&&c| c.is_ascii_whitespace())
-        .is_some()
-    {
-        start += 1;
-    }
+	let mut start = 0;
+	while val.get(start).filter(|&&c| c.is_ascii_whitespace()).is_some() {
+		start += 1;
+	}
 
-    let mut end = val.len();
-    while end > start
-        && val
-            .get(end - 1)
-            .filter(|&&c| c.is_ascii_whitespace())
-            .is_some()
-    {
-        end -= 1;
-    }
+	let mut end = val.len();
+	while end > start && val.get(end - 1).filter(|&&c| c.is_ascii_whitespace()).is_some() {
+		end -= 1;
+	}
 
-    &val[start..end]
+	&val[start..end]
 }
 
 pub fn left_trim(val: &mut Bytes) {
-    let mut len = 0;
-    while val.get(len).filter(|&&c| c.is_ascii_whitespace()).is_some() {
-        len += 1;
-    }
-    match val {
-        Cow::Borrowed(v) => *v = &v[len..],
-        Cow::Owned(v) => drop(v.drain(0..len)),
-    }
+	let mut len = 0;
+	while val.get(len).filter(|&&c| c.is_ascii_whitespace()).is_some() {
+		len += 1;
+	}
+	match val {
+		Cow::Borrowed(v) => *v = &v[len..],
+		Cow::Owned(v) => drop(v.drain(0..len)),
+	}
 }
 
 pub fn right_trim(val: &mut Bytes) {
-    let mut retain = val.len();
-    while retain > 0
-        && val
-            .get(retain - 1)
-            .filter(|&&c| c.is_ascii_whitespace())
-            .is_some()
-    {
-        retain -= 1;
-    }
-    match val {
-        Cow::Borrowed(v) => *v = &v[..retain],
-        Cow::Owned(v) => v.truncate(retain),
-    }
+	let mut retain = val.len();
+	while retain > 0 && val.get(retain - 1).filter(|&&c| c.is_ascii_whitespace()).is_some() {
+		retain -= 1;
+	}
+	match val {
+		Cow::Borrowed(v) => *v = &v[..retain],
+		Cow::Owned(v) => v.truncate(retain),
+	}
 }
 
 pub fn collapse_whitespace(val: &mut Bytes) {
-    // Only take ownership if there is something to collapse.
-    let collapsed = |(i, &c): (usize, &u8)| {
-        !c.is_ascii_whitespace()
-            || (c == b' ' && !val.get(i + 1).is_some_and(|&n| n.is_ascii_whitespace()))
-    };
-    if val.iter().enumerate().all(collapsed) {
-        return;
-    }
-    let val = val.to_mut();
-    let mut write = 0;
-    let mut in_whitespace = false;
-    for i in 0..val.len() {
-        let mut c = val[i];
-        if c.is_ascii_whitespace() {
-            if in_whitespace {
-                // Skip this character.
-                continue;
-            };
-            in_whitespace = true;
-            c = b' ';
-        } else {
-            in_whitespace = false;
-        };
-        val[write] = c;
-        write += 1;
-    }
-    val.truncate(write);
+	// Only take ownership if there is something to collapse.
+	let collapsed = |(i, &c): (usize, &u8)| {
+		!c.is_ascii_whitespace() || (c == b' ' && !val.get(i + 1).is_some_and(|&n| n.is_ascii_whitespace()))
+	};
+	if val.iter().enumerate().all(collapsed) {
+		return;
+	}
+	let val = val.to_mut();
+	let mut write = 0;
+	let mut in_whitespace = false;
+	for i in 0..val.len() {
+		let mut c = val[i];
+		if c.is_ascii_whitespace() {
+			if in_whitespace {
+				// Skip this character.
+				continue;
+			};
+			in_whitespace = true;
+			c = b' ';
+		} else {
+			in_whitespace = false;
+		};
+		val[write] = c;
+		write += 1;
+	}
+	val.truncate(write);
 }
 
 pub fn remove_all_whitespace(val: &mut Bytes) {
-    if !val.iter().any(|&c| c.is_ascii_whitespace()) {
-        return;
-    }
-    let val = val.to_mut();
-    let mut write = 0;
-    for i in 0..val.len() {
-        let c = val[i];
-        if c.is_ascii_whitespace() {
-            // Skip this character.
-            continue;
-        };
-        val[write] = c;
-        write += 1;
-    }
-    val.truncate(write);
+	if !val.iter().any(|&c| c.is_ascii_whitespace()) {
+		return;
+	}
+	let val = val.to_mut();
+	let mut write = 0;
+	for i in 0..val.len() {
+		let c = val[i];
+		if c.is_ascii_whitespace() {
+			// Skip this character.
+			continue;
+		};
+		val[write] = c;
+		write += 1;
+	}
+	val.truncate(write);
 }
 
 pub fn is_all_whitespace(val: &[u8]) -> bool {
-    for &c in val {
-        if !c.is_ascii_whitespace() {
-            return false;
-        };
-    }
-    true
+	for &c in val {
+		if !c.is_ascii_whitespace() {
+			return false;
+		};
+	}
+	true
 }
