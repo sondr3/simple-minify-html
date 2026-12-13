@@ -1,3 +1,45 @@
+## v0.18.0
+
+> 2026-12-13
+
+## Summary
+
+This is essentially a full rewrite and refactor from [minify-html](https://github.com/wilsonzlin/minify-html), with two breaking API changes and multitudes of performance and correctness fixes. The parser was swapped out with [astral-html](https://github.com/astral-sh/astral-html), the parser went from a tree-walker to a streaming one and `lightningcss` and OXC were bumped to their latest versions.
+
+### Breaking changes
+
+- `minify` now returns `Result<Vec<u8>, Error>` and errors out on invalid UTF-8 input
+- `Cfg` has been renamed to `Config`
+- The MSRV for the library is 1.97 (same as `astral-html`)
+
+### Commits
+
+- [[`6580237`](https://github.com/sondr3/simple-minify-html/commit/6580237)] Rename Cfg to Config
+- [[`b5201b1`](https://github.com/sondr3/simple-minify-html/commit/b5201b1)] Minify while parsing instead of building a tree
+- [[`540c27b`](https://github.com/sondr3/simple-minify-html/commit/540c27b)] Add minify_str for source that is known to be UTF-8
+- [[`92f4032`](https://github.com/sondr3/simple-minify-html/commit/92f4032)] Store whether the next sibling closes an element
+- [[`91adcd6`](https://github.com/sondr3/simple-minify-html/commit/91adcd6)] Collapse whitespace in a single pass
+- [[`e5e3007`](https://github.com/sondr3/simple-minify-html/commit/e5e3007)] Escape text and attribute values without copying them
+- [[`82ccf4b`](https://github.com/sondr3/simple-minify-html/commit/82ccf4b)] Look up tags with match instead of hash maps
+- [[`6fb5f6b`](https://github.com/sondr3/simple-minify-html/commit/6fb5f6b)] Add a benchmark
+- [[`7825252`](https://github.com/sondr3/simple-minify-html/commit/7825252)] Return an error for source that is not UTF-8
+- [[`24364e5`](https://github.com/sondr3/simple-minify-html/commit/24364e5)] Parse and minify without recursion
+- [[`642d445`](https://github.com/sondr3/simple-minify-html/commit/642d445)] Parse MathML as foreign content and fix SVG whitespace rules
+- [[`c56f80e`](https://github.com/sondr3/simple-minify-html/commit/c56f80e)] Fix closing tags of ancestors and unsafe closing tag omission
+- [[`6fc56ea`](https://github.com/sondr3/simple-minify-html/commit/6fc56ea)] Bump lightningcss and OXC
+- [[`8ef1cfd`](https://github.com/sondr3/simple-minify-html/commit/8ef1cfd)] Drop notes folder
+- [[`0dd3003`](https://github.com/sondr3/simple-minify-html/commit/0dd3003)] Minify more attributes, SVG elements and table sections
+- [[`f3f01f6`](https://github.com/sondr3/simple-minify-html/commit/f3f01f6)] Update CI to match kyaml
+- [[`0f8abc1`](https://github.com/sondr3/simple-minify-html/commit/0f8abc1)] Update formatting
+- [[`2095719`](https://github.com/sondr3/simple-minify-html/commit/2095719)] Copy over tooling from kyaml
+- [[`642c99a`](https://github.com/sondr3/simple-minify-html/commit/642c99a)] Remove the build script and bundled JSON data
+- [[`9e5e4ab`](https://github.com/sondr3/simple-minify-html/commit/9e5e4ab)] Pin astral-html and declare the minimum Rust version
+- [[`dbf704e`](https://github.com/sondr3/simple-minify-html/commit/dbf704e)] Fix clippy lints
+- [[`971f64c`](https://github.com/sondr3/simple-minify-html/commit/971f64c)] Remove code generation only the old parser used
+- [[`cff1500`](https://github.com/sondr3/simple-minify-html/commit/cff1500)] Add tests for malformed input
+- [[`fc970f6`](https://github.com/sondr3/simple-minify-html/commit/fc970f6)] Use astral-html as the tokenizer
+- [[`10bfc88`](https://github.com/sondr3/simple-minify-html/commit/10bfc88)] Allow CI to write contents for releases
+
 ## v0.17.2
 
 > 2025-07-13

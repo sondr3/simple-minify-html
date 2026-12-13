@@ -2,366 +2,120 @@
 <p align="center">
     <a href="https://github.com/sondr3/simple-minify-html/actions"><img alt="GitHub Actions Status" src="https://github.com/sondr3/simple-minify-html/workflows/pipeline/badge.svg" /></a>
     <a href="https://crates.io/crates/simple-minify-html"><img alt="Crates" src="https://img.shields.io/crates/v/simple-minify-html.svg" /></a>
+    <a href="https://docs.rs/simple-minify-html"><img alt="Docs" src="https://docs.rs/simple-minify-html/badge.svg" /></a>
 </p>
 
-> [!CAUTION]
-> This is a small fork of [wilsonlin][wilson]'s great [minify-html][fork], you
-> should probably use that instead.
+<p align="center">
+    <b>A fast and simple HTML minifier for Rust that is fully spec compliant</b>
+</p>
 
-Changes include, but are not limited to:
+- **Simple**: `minify(code, None)` and you're done
+- **Fast**: Minifies while parsing instead of building a tree of the document.
+- **Spec compliant**: Spec compliant HTML parsing and minification, no unexpected broken output
+- **JavaScript and CSS**: minify JS with [OXC](https://oxc.rs/) and CSS with [lightningcss](https://lightningcss.dev/).
+
+<details>
+<summary>Table of Contents</summary>
+<br />
+
+- [What and why](#what-and-why)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Configuration](#configuration)
+  - [JavaScript minification](#javascript-minification)
+  - [CSS minification](#css-minification)
+- [License](#license)
+
+</details>
+
+# What and why
+
+This started out as a fork of [wilsonzlin][wilson]'s great [minify-html][fork] and has
+since been mostly rewritten. If you need bindings for other languages, templating
+syntax or more knobs to turn, you should use that instead.
+
+The differences include, but are not limited to:
 
 - No support for other platforms than Rust
-- Uses [OXC](https://oxc.rs/) for JavaScript minification over [minify-js](https://github.com/wilsonzlin/minify-js)
+- Uses [astral-html](https://github.com/astral-sh/astral-html) to tokenize HTML as the specification says
+- Uses [OXC](https://oxc.rs/) for JavaScript minification instead of [minify-js](https://github.com/wilsonzlin/minify-js)
 - Does not support templating syntax
-- Less configuration options
+- Fewer configuration options
 - No options that might leave the output not spec compliant
+- No build script or generated code
 
 View the [changelog](./CHANGELOG.md) to see the latest updates.
 
-# Get
+# Installation
 
 ```toml
 [dependencies]
-simple-minify-html = "0.17.0"
+simple-minify-html = "0.18.0"
 ```
 
-# Use
+The minimum supported Rust version is 1.97.
 
-Check out the [docs](https://docs.rs/simple-minify-html) for API and usage examples.
+# Usage
 
-## Features
+Check out the [docs](https://docs.rs/simple-minify-html) for the whole API.
 
-### JavaScript minification
+```rust
+use simple_minify_html::{Config, minify, minify_str};
+
+// Source as bytes, which fails if it isn't valid UTF-8.
+let minified = minify(b"<p>  Hello, world!  </p>", None).unwrap();
+assert_eq!(minified, b"<p>Hello, world!");
+
+// Source that is already known to be UTF-8, which can't fail.
+let mut config = Config::new();
+config.keep_closing_tags = true;
+let minified = minify_str("<p>  Hello, world!  </p>", Some(config));
+assert_eq!(minified, b"<p>Hello, world!</p>");
+```
+
+**NOTE:** The source has to be UTF-8. Code in other encodings has to be converted
+first, as minifying it as is would corrupt it.
+
+## Configuration
+
+Everything is off by default, see [`Config`](https://docs.rs/simple-minify-html/latest/simple_minify_html/struct.Config.html).
+
+| Option                            | Effect                                                             |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `keep_closing_tags`               | Do not omit closing tags when possible.                            |
+| `keep_comments`                   | Keep all comments.                                                 |
+| `keep_html_and_head_opening_tags` | Do not omit `<html>` and `<head>` opening tags without attributes. |
+| `keep_input_type_text_attr`       | Keep the `type=text` attribute on `<input>` elements.              |
+| `keep_ssi_comments`               | Keep SSI comments.                                                 |
+| `remove_bangs`                    | Remove all bangs.                                                  |
+| `remove_processing_instructions`  | Remove all processing instructions.                                |
+
+## JavaScript minification
 
 To enable minification of JavaScript, enable the `js` feature and this will
 automatically be handled:
 
 ```toml
 [dependencies]
-simple-minify-html = { version = "0.17.0", features = ["js"] }
+simple-minify-html = { version = "0.18.0", features = ["js"] }
 ```
 
-### CSS minification
+Classic scripts are minified as scripts and module scripts as modules. Scripts
+that fail to parse are left untouched.
 
-To enable minification of JavaScript, enable the `js` feature and this will
+## CSS minification
+
+To enable minification of CSS, enable the `css` feature and this will
 automatically be handled:
 
 ```toml
 [dependencies]
-simple-minify-html = { version = "0.17.0", features = ["css"] }
+simple-minify-html = { version = "0.18.0", features = ["css"] }
 ```
 
-## Minification
+# License
 
-### Spec compliance
-
-WHATWG is the current HTML standard and [obsoletes all previous standards](https://www.w3.org/html/). WHATWG lists
-suggested validators [here](https://whatwg.org/validator/).
-
-### Whitespace
-
-minify-html has advanced context-aware whitespace minification that does things such as:
-
-- Leave whitespace untouched in `pre` and `code`, which are whitespace sensitive.
-- Trim and collapse whitespace in content tags, as whitespace is collapsed anyway when rendered.
-- Remove whitespace in layout tags, which allows the use of inline layouts while keeping formatted code.
-
-#### Methods
-
-There are three whitespace minification methods. When processing text content, minify-html chooses which ones to use
-depending on the containing element.
-
-<details>
-<summary><strong>Collapse whitespace</strong></summary>
-
-> **Applies to:** any element except [whitespace sensitive](./minify-html-common/src/spec/tag/whitespace.rs) elements.
-
-Reduce a sequence of whitespace characters in text nodes to a single space (U+0020).
-
-<table><thead><tr><th>Before<th>After<tbody><tr><td>
-
-```html
-<p>↵
-    ··The·quick·brown·fox↵
-    ··jumps·over·the·lazy↵
-    ··dog.↵
-</p>
-```
-
-<td>
-
-```html
-<p>·The·quick·brown·fox·jumps·over·the·lazy·dog.·</p>
-```
-
-</table>
-</details>
-
-<details>
-<summary><strong>Destroy whole whitespace</strong></summary>
-
-> **Applies to:** any element
->
-except [whitespace sensitive](./minify-html-common/src/spec/tag/whitespace.rs), [content](src/spec/tag/whitespace.rs), [content-first](./minify-html-common/src/spec/tag/whitespace.rs),
-> and [formatting](./minify-html-common/src/spec/tag/whitespace.rs) elements.
-
-Remove any text nodes between tags that only consist of whitespace characters.
-
-<table><thead><tr><th>Before<th>After<tbody><tr><td>
-
-```html
-
-<ul>↵
-    ··
-    <li>A</li>
-    ↵
-    ··
-    <li>B</li>
-    ↵
-    ··
-    <li>C</li>
-    ↵
-</ul>
-```
-
-<td>
-
-```html
-
-<ul>↵
-    ··
-    <li>A</li>
-    <li>B</li>
-    <li>C</li>
-    ↵
-</ul>
-```
-
-</table>
-</details>
-
-<details>
-<summary><strong>Trim whitespace</strong></summary>
-
-> **Applies to:** any element except [whitespace sensitive](./minify-html-common/src/spec/tag/whitespace.rs)
-> and [formatting](./minify-html-common/src/spec/tag/whitespace.rs) elements.
-
-Remove any leading/trailing whitespace from any leading/trailing text nodes of a tag.
-
-<table><thead><tr><th>Before<th>After<tbody><tr><td>
-
-```html
-<p>↵
-    ··Hey,·I·<em>just</em>·found↵
-    ··out·about·this·<strong>cool</strong>·website!↵
-    ··<sup>[1]</sup>↵
-</p>
-```
-
-<td>
-
-```html
-<p>Hey,·I·<em>just</em>·found↵
-    ··out·about·this·<strong>cool</strong>·website!↵
-    ··<sup>[1]</sup></p>
-```
-
-</table>
-</details>
-
-#### Element types
-
-minify-html assumes HTML and SVG elements are used in specific ways, based on standards and best practices. By making
-these assumptions, it can apply optimal whitespace minification strategies. If these assumptions do not hold, consider
-adjusting the HTML source or turning off whitespace minification.
-
-| Group         | Elements                                                                     | Expected children                                     |
-|---------------|------------------------------------------------------------------------------|-------------------------------------------------------|
-| Formatting    | `a`, `strong`, [and others](./minify-html-common/src/spec/tag/whitespace.rs) | Formatting elements, text.                            |
-| Content       | `h1`, `p`, [and others](./minify-html-common/src/spec/tag/whitespace.rs)     | Formatting elements, text.                            |
-| Layout        | `div`, `ul`, [and others](./minify-html-common/src/spec/tag/whitespace.rs)   | Layout elements, content elements.                    |
-| Content-first | `label`, `li`, [and others](./minify-html-common/src/spec/tag/whitespace.rs) | Like content but could be layout with only one child. |
-
-<details>
-<summary><strong>Formatting elements</strong></summary>
-
-> Whitespace is collapsed.
-
-Formatting elements are usually inline elements that wrap around part of some text in a content element, so its
-whitespace isn't trimmed as they're probably part of the content.
-
-</details>
-
-<details>
-<summary><strong>Content elements</strong></summary>
-
-> Whitespace is trimmed and collapsed.
-
-Content elements usually represent a contiguous and complete unit of content such as a paragraph. As such, whitespace is
-significant but sequences of them are most likely due to formatting.
-
-###### Before
-
-```html
-<p>↵
-    ··Hey,·I·<em>just</em>·found↵
-    ··out·about·this·<strong>cool</strong>·website!↵
-    ··<sup>[1]</sup>↵
-</p>
-```
-
-###### After
-
-```html
-<p>Hey,·I·<em>just</em>·found·out·about·this·<strong>cool</strong>·website!·<sup>[1]</sup></p>
-```
-
-</details>
-
-<details>
-<summary><strong>Layout elements</strong></summary>
-
-> Whitespace is trimmed and collapsed. Whole whitespace is removed.
-
-These elements should only contain other elements and no text. This makes it possible to remove whole whitespace, which
-is useful when using `display: inline-block` so that whitespace between elements (e.g. indentation) does not alter
-layout and styling.
-
-###### Before
-
-```html
-
-<ul>↵
-    ··
-    <li>A</li>
-    ↵
-    ··
-    <li>B</li>
-    ↵
-    ··
-    <li>C</li>
-    ↵
-</ul>
-```
-
-###### After
-
-```html
-
-<ul>
-    <li>A</li>
-    <li>B</li>
-    <li>C</li>
-</ul>
-```
-
-</details>
-
-<details>
-<summary><strong>Content-first elements</strong></summary>
-
-> Whitespace is trimmed and collapsed.
-
-These elements are usually like content elements but are occasionally used like a layout element with one child. Whole
-whitespace is not removed as it might contain content, but this is OK for using as layout as there is only one child and
-whitespace is trimmed.
-
-###### Before
-
-```html
-
-<li>↵
-    ··
-    <article>↵
-        ····
-        <section></section>
-        ↵
-        ····
-        <section></section>
-        ↵
-        ··
-    </article>
-    ↵
-</li>
-```
-
-###### After
-
-```html
-
-<li>
-    <article>
-        <section></section>
-        <section></section>
-    </article>
-</li>
-```
-
-</details>
-
-### Tags
-
-[Optional opening and closing tags](https://html.spec.whatwg.org/multipage/syntax.html#syntax-tag-omission) are removed.
-
-### Attributes
-
-Any entities in attribute values are decoded, and then the shortest representation of the value is calculated and used:
-
-- Double quoted, with any `"` encoded.
-- Single quoted, with any `'` encoded.
-- Unquoted, with `"`/`'` first character (if applicable), any `>`, and any whitespace encoded.
-
-Attributes have their whitespace (after any decoding) trimmed and collapsed when possible.
-
-[Boolean attribute](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes) values are
-removed. Empty `class`, `id`, `style` and `dir` attributes are removed, as are a small set of attributes whose value is
-the default, such as `method="get"` on `form` and `type="submit"` on `button`. The full list is in
-[`src/spec/attr.rs`](src/spec/attr.rs); it only contains removals that are safe for any document.
-
-`type` attributes on `script` tags with a value equaling
-a [JavaScript MIME type](https://mimesniff.spec.whatwg.org/#javascript-mime-type) are removed.
-
-If an attribute value is empty after any processing, everything but the name is completely removed (i.e. no `=`), as an
-empty attribute is implicitly [the same](https://html.spec.whatwg.org/multipage/syntax.html#attributes-2) as an
-attribute with an empty string value.
-
-Spaces are removed between attributes when possible.
-
-### Entities
-
-Entities are decoded if they're valid and shorter or equal in length when decoded. UTF-8 sequences that have a shorter
-entity representation are encoded.
-
-Numeric entities that do not refer to a
-valid [Unicode Scalar Value](https://www.unicode.org/glossary/#unicode_scalar_value) are replaced with
-the [replacement character](https://en.wikipedia.org/wiki/Specials_(Unicode_block)#Replacement_character).
-
-Encoding is avoided when possible; for example, `<` are only encoded in content if they are followed by a valid tag name
-character.
-If necessary, the shortest entity representation is chosen.
-
-### Comments
-
-Comments are removed.
-
-### Ignored
-
-Bangs, [processing instructions](https://en.wikipedia.org/wiki/Processing_Instruction), and empty elements are not
-removed as it is assumed there is a special reason for their declaration.
-
-## Parsing
-
-minify-html can process any HTML, handling all possible syntax (including invalid ones) gracefully like browsers.
-See [Parsing.md](./notes/Parsing.md) for more details.
-
-## Issues and contributions
-
-Pull requests and any contributions welcome!
-
-If minify-html did something unexpected, misunderstood some syntax, or incorrectly kept/removed some
-code, [raise an issue](https://github.com/sondr3/simple-minify-html/issues) with some relevant code that can be used to
-reproduce and investigate the issue.
+MIT.
 
 [wilson]: https://github.com/wilsonzlin
-
 [fork]: https://github.com/wilsonzlin/minify-html
