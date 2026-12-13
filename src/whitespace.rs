@@ -1,15 +1,24 @@
 use std::borrow::Cow;
 
-use crate::{ast::Bytes, code_gen::codepoints::WHITESPACE};
+use crate::ast::Bytes;
 
 pub fn trimmed(val: &[u8]) -> &[u8] {
     let mut start = 0;
-    while val.get(start).filter(|&&c| WHITESPACE[c]).is_some() {
+    while val
+        .get(start)
+        .filter(|&&c| c.is_ascii_whitespace())
+        .is_some()
+    {
         start += 1;
     }
 
     let mut end = val.len();
-    while end > start && val.get(end - 1).filter(|&&c| WHITESPACE[c]).is_some() {
+    while end > start
+        && val
+            .get(end - 1)
+            .filter(|&&c| c.is_ascii_whitespace())
+            .is_some()
+    {
         end -= 1;
     }
 
@@ -18,7 +27,7 @@ pub fn trimmed(val: &[u8]) -> &[u8] {
 
 pub fn left_trim(val: &mut Bytes) {
     let mut len = 0;
-    while val.get(len).filter(|&&c| WHITESPACE[c]).is_some() {
+    while val.get(len).filter(|&&c| c.is_ascii_whitespace()).is_some() {
         len += 1;
     }
     match val {
@@ -29,7 +38,12 @@ pub fn left_trim(val: &mut Bytes) {
 
 pub fn right_trim(val: &mut Bytes) {
     let mut retain = val.len();
-    while retain > 0 && val.get(retain - 1).filter(|&&c| WHITESPACE[c]).is_some() {
+    while retain > 0
+        && val
+            .get(retain - 1)
+            .filter(|&&c| c.is_ascii_whitespace())
+            .is_some()
+    {
         retain -= 1;
     }
     match val {
@@ -41,7 +55,8 @@ pub fn right_trim(val: &mut Bytes) {
 pub fn collapse_whitespace(val: &mut Bytes) {
     // Only take ownership if there is something to collapse.
     let collapsed = |(i, &c): (usize, &u8)| {
-        !WHITESPACE[c] || (c == b' ' && !val.get(i + 1).is_some_and(|&n| WHITESPACE[n]))
+        !c.is_ascii_whitespace()
+            || (c == b' ' && !val.get(i + 1).is_some_and(|&n| n.is_ascii_whitespace()))
     };
     if val.iter().enumerate().all(collapsed) {
         return;
@@ -51,7 +66,7 @@ pub fn collapse_whitespace(val: &mut Bytes) {
     let mut in_whitespace = false;
     for i in 0..val.len() {
         let mut c = val[i];
-        if WHITESPACE[c] {
+        if c.is_ascii_whitespace() {
             if in_whitespace {
                 // Skip this character.
                 continue;
@@ -68,14 +83,14 @@ pub fn collapse_whitespace(val: &mut Bytes) {
 }
 
 pub fn remove_all_whitespace(val: &mut Bytes) {
-    if !val.iter().any(|&c| WHITESPACE[c]) {
+    if !val.iter().any(|&c| c.is_ascii_whitespace()) {
         return;
     }
     let val = val.to_mut();
     let mut write = 0;
     for i in 0..val.len() {
         let c = val[i];
-        if WHITESPACE[c] {
+        if c.is_ascii_whitespace() {
             // Skip this character.
             continue;
         };
@@ -87,7 +102,7 @@ pub fn remove_all_whitespace(val: &mut Bytes) {
 
 pub fn is_all_whitespace(val: &[u8]) -> bool {
     for &c in val {
-        if !WHITESPACE[c] {
+        if !c.is_ascii_whitespace() {
             return false;
         };
     }

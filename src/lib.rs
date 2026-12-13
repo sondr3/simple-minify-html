@@ -12,7 +12,6 @@ use crate::{
 
 mod ast;
 mod cfg;
-mod code_gen;
 mod entity;
 mod minify;
 mod parse;

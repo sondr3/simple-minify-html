@@ -212,19 +212,59 @@ pub fn create_common_test_data() -> HashMap<&'static [u8], &'static [u8]> {
     // Attribute names should be case insensitive.
     t.insert(b"<div HIDden=\"true\"></div>", b"<div hidden></div>");
 
+    // `hidden` is only boolean when it isn't `until-found`.
+    t.insert(
+        b"<div hidden=\"until-found\"></div>",
+        b"<div hidden=until-found></div>",
+    );
+    t.insert(
+        b"<video controls=\"controls\" loop=''></video>",
+        b"<video controls loop></video>",
+    );
+    // Values of boolean attributes are kept on custom elements.
+    t.insert(
+        b"<my-el open=\"false\"></my-el>",
+        b"<my-el open=false></my-el>",
+    );
+    // Enumerated attributes that look boolean must keep their value.
+    t.insert(
+        b"<img crossorigin=\"use-credentials\">",
+        b"<img crossorigin=use-credentials>",
+    );
+
     // empty attr removal
-    t.insert(b"<div lang=\"  \"></div>", b"<div lang=\"  \"></div>");
-    t.insert(b"<div lang=\"\"></div>", b"<div></div>");
-    t.insert(b"<div lang=''></div>", b"<div></div>");
-    t.insert(b"<div lang=></div>", b"<div></div>");
-    t.insert(b"<div lang></div>", b"<div></div>");
+    t.insert(b"<div id=\"  \"></div>", b"<div id=\"  \"></div>");
+    t.insert(b"<div id=\"\"></div>", b"<div></div>");
+    t.insert(b"<div id=''></div>", b"<div></div>");
+    t.insert(b"<div id=></div>", b"<div></div>");
+    t.insert(b"<div id></div>", b"<div></div>");
+    // An empty value is not the same as a missing attribute for these.
+    t.insert(
+        b"<iframe sandbox=\"\"></iframe>",
+        b"<iframe sandbox></iframe>",
+    );
+    t.insert(b"<div lang=\"\"></div>", b"<div lang></div>");
+    t.insert(b"<div title=\"\"></div>", b"<div title></div>");
+    t.insert(
+        b"<input type=checkbox value=\"\">",
+        b"<input type=checkbox value>",
+    );
 
     // default attr value removal
-    t.insert(b"<a target=\"_self\"></a>", b"<a></a>");
-    t.insert(b"<a target='_self'></a>", b"<a></a>");
-    t.insert(b"<a target=_self></a>", b"<a></a>");
+    t.insert(b"<form method=\"get\"></form>", b"<form></form>");
+    t.insert(b"<form method='get'></form>", b"<form></form>");
+    t.insert(b"<form method=get></form>", b"<form></form>");
+    t.insert(b"<form method=GET></form>", b"<form></form>");
+    t.insert(b"<form method=post></form>", b"<form method=post></form>");
+    t.insert(b"<button type=submit></button>", b"<button></button>");
     // Attribute names should be case insensitive.
-    t.insert(b"<a taRGET='_self'></a>", b"<a></a>");
+    t.insert(b"<form meTHOD='get'></form>", b"<form></form>");
+    // These depend on the rest of the document or the browser, so they are kept.
+    t.insert(b"<a target=\"_self\"></a>", b"<a target=_self></a>");
+    t.insert(
+        b"<img referrerpolicy=\"no-referrer-when-downgrade\">",
+        b"<img referrerpolicy=no-referrer-when-downgrade>",
+    );
 
     // script type attr value removal
     t.insert(

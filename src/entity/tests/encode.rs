@@ -24,3 +24,12 @@ fn test_encode_entities_encodes_utf8_sequences_that_are_shorter_encoded() {
     let out = encode_entities("\u{226A}\u{20D2}".as_bytes(), false);
     assert_eq!(std::str::from_utf8(&out).unwrap(), "&nLt;");
 }
+
+#[test]
+fn test_encode_entities_encodes_numeric_references() {
+    let out = encode_entities(b"&#65 &#x41; &#X41 &#x &# &#;", false);
+    assert_eq!(
+        std::str::from_utf8(&out).unwrap(),
+        "&amp;#65 &amp;#x41; &amp;#X41 &#x &# &#;"
+    );
+}

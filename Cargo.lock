@@ -1293,7 +1293,6 @@ version = "0.17.2"
 dependencies = [
  "aho-corasick",
  "astral-html",
- "itertools 0.14.0",
  "lightningcss",
  "memchr",
  "oxc_allocator",
@@ -1303,8 +1302,6 @@ dependencies = [
  "oxc_parser",
  "oxc_span",
  "rustc-hash",
- "serde",
- "serde_json",
 ]
 
 [[package]]

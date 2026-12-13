@@ -9,10 +9,9 @@ use lightningcss::stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, Sty
 use crate::{
     Cfg,
     ast::Bytes,
-    code_gen::attrs::ATTRS,
     entity::encode::encode_entities,
     pattern::Replacer,
-    spec::{script::JAVASCRIPT_MIME_TYPES, tag::ns::Namespace},
+    spec::{attr::attribute_minification, script::JAVASCRIPT_MIME_TYPES, tag::ns::Namespace},
     whitespace::{collapse_whitespace, left_trim, remove_all_whitespace, right_trim},
 };
 
@@ -181,20 +180,22 @@ pub fn minify_attr(
     name: &[u8],
     mut value_raw: Bytes,
 ) -> AttrMinified {
-    let attr_cfg = ATTRS.get(ns, tag, name);
+    let attr_cfg = attribute_minification(ns, tag, name);
 
     let do_not_omit = cfg.keep_input_type_text_attr
         && tag == b"input"
         && name == b"type"
         && value_raw.eq_ignore_ascii_case(b"text");
 
-    let should_collapse = attr_cfg.filter(|attr| attr.collapse).is_some();
-    let should_trim = attr_cfg.filter(|attr| attr.trim).is_some();
-    let should_lowercase = attr_cfg.filter(|attr| attr.case_insensitive).is_some();
-    let is_boolean = attr_cfg.filter(|attr| attr.boolean).is_some();
+    let should_collapse = attr_cfg.collapse;
+    let should_trim = attr_cfg.trim;
+    let should_lowercase = attr_cfg.case_insensitive;
+    // `hidden="until-found"` is the one value of `hidden` that doesn't mean plain hidden.
+    let is_boolean =
+        attr_cfg.boolean && !(name == b"hidden" && value_raw.eq_ignore_ascii_case(b"until-found"));
     // An attribute can have both redundant_if_empty and default_value, which means it has two default values: "" and default_value.
-    let redundant_if_empty = attr_cfg.filter(|attr| attr.redundant_if_empty).is_some();
-    let default_value = attr_cfg.and_then(|attr| attr.default_value);
+    let redundant_if_empty = attr_cfg.redundant_if_empty;
+    let default_value = attr_cfg.default_value;
 
     if is_meta_viewport {
         remove_all_whitespace(&mut value_raw);
@@ -242,7 +243,7 @@ pub fn minify_attr(
 
     if !do_not_omit
         && ((value_raw.is_empty() && redundant_if_empty)
-            || default_value.filter(|dv| **dv == *value_raw).is_some()
+            || default_value.is_some_and(|dv| *dv == *value_raw)
             || (tag == b"script" && name == b"type" && JAVASCRIPT_MIME_TYPES.contains(&*value_raw)))
     {
         return AttrMinified::Redundant;
