@@ -39,7 +39,7 @@ pub fn encode_entities(mut code: &[u8], in_attr_val: bool) -> Vec<u8> {
                 TrieNodeMatch::NotFound { reached } => (0, reached),
                 TrieNodeMatch::Found { len, value } => (
                     match value {
-                        EntityType::Named(_)
+                        EntityType::Named
                             if in_attr_val
                                 && code[len - 1] != b';'
                                 && code.get(len).is_some_and(|&c| ALPHANUMERIC_OR_EQUALS[c]) =>
