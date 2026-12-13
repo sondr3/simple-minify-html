@@ -11,7 +11,7 @@ use crate::entity::encode::encode_entities;
 use crate::minify::Ctx;
 use crate::pattern::Replacer;
 use crate::spec::attr::attribute_minification;
-use crate::spec::script::JAVASCRIPT_MIME_TYPES;
+use crate::spec::script::is_javascript_mime_type;
 use crate::spec::tag::ns::Namespace;
 use crate::whitespace::{collapse_css_whitespace, collapse_whitespace, left_trim, remove_all_whitespace, right_trim};
 
@@ -234,7 +234,7 @@ pub fn minify_attr(
 	if !do_not_omit
 		&& ((value_raw.is_empty() && redundant_if_empty)
 			|| default_value.is_some_and(|dv| *dv == *value_raw)
-			|| (tag == b"script" && name == b"type" && JAVASCRIPT_MIME_TYPES.contains(&*value_raw)))
+			|| (tag == b"script" && name == b"type" && is_javascript_mime_type(&value_raw)))
 	{
 		return AttrMinified::Redundant;
 	};

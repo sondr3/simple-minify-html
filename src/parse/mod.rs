@@ -5,10 +5,10 @@ use crate::ast::{
 	Attributes, Bytes, EMPTY, ElementClosingTag, NodeData, RcdataContentType, ScriptOrStyleLang, get_attr,
 };
 use crate::parse::tokens::{Token, Tokens};
-use crate::spec::script::{JAVASCRIPT_MIME_TYPES, is_json_script_type};
+use crate::spec::script::{is_javascript_mime_type, is_json_script_type};
 use crate::spec::tag::ns::Namespace;
 use crate::spec::tag::omission::can_omit_as_before;
-use crate::spec::tag::void::VOID_TAGS;
+use crate::spec::tag::void::is_void_tag;
 
 #[cfg(test)]
 mod tests;
@@ -129,7 +129,7 @@ impl<'s> Parser<'s> {
 					self.seen.maybe_ignore_html_head_body(typ, parent, name)
 				}
 				Some(Token::End { name }) => {
-					let typ = if VOID_TAGS.contains(name.as_ref()) || parent.is_empty() {
+					let typ = if is_void_tag(name) || parent.is_empty() {
 						// Closing tag for void element or without anything to close, drop.
 						IgnoredTag
 					} else if parent == name.as_ref() {
@@ -257,7 +257,7 @@ impl<'s> Parser<'s> {
 		// Only foreign elements can be self closed.
 		let closing_tag = if self_closing && ns != Namespace::Html {
 			Some(ElementClosingTag::SelfClosing)
-		} else if VOID_TAGS.contains(name.as_ref()) {
+		} else if is_void_tag(&name) {
 			Some(ElementClosingTag::Void)
 		} else {
 			None
@@ -278,7 +278,7 @@ impl<'s> Parser<'s> {
 				let lang = match get_attr(&attributes, b"type") {
 					Some(typ) if typ.as_slice() == b"module" => ScriptOrStyleLang::JSModule,
 					Some(mime) if is_json_script_type(mime.as_slice()) => ScriptOrStyleLang::Json,
-					Some(mime) if !JAVASCRIPT_MIME_TYPES.contains(mime.as_slice()) => ScriptOrStyleLang::Data,
+					Some(mime) if !is_javascript_mime_type(mime.as_slice()) => ScriptOrStyleLang::Data,
 					_ => ScriptOrStyleLang::JS,
 				};
 				self.parse_raw_element(State::ScriptData, attributes, name, ns, |code| NodeData::ScriptOrStyleContent {
