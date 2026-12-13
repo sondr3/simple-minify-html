@@ -230,3 +230,128 @@ fn test_malformed_tags() {
 	eval_default(b"<x:a:b:--d09>t</x:a:b:--d09>", b"<x:a:b:--d09>t</x:a:b:--d09>");
 	eval_default(b"<br></br><p></p></p>", b"<br><p>");
 }
+
+#[test]
+fn test_attribute_whitespace() {
+	// Whitespace in lists of tokens is irrelevant.
+	eval(
+		b"<img srcset=\" a.png 1x,\n   b.png 2x \" sizes=\"(min-width: 1px)   10px\">",
+		b"<img sizes=\"(min-width: 1px) 10px\" srcset=\"a.png 1x, b.png 2x\">",
+	);
+	eval(b"<link imagesrcset=\"a.png 1x,\n  b.png 2x\">", b"<link imagesrcset=\"a.png 1x, b.png 2x\">");
+	// It is kept where it is part of the value.
+	eval(b"<input placeholder=\"a  b\" title=\" c  d \">", b"<input placeholder=\"a  b\" title=\" c  d \">");
+}
+
+#[cfg(not(feature = "css"))]
+#[test]
+fn test_style_attribute_whitespace() {
+	eval(
+		b"<div style=\"  --a: calc(1 *\n      2);\n   color: red  \"></div>",
+		b"<div style=\"--a: calc(1 * 2); color: red\"></div>",
+	);
+	eval(b"<svg><g style=\"fill:  red\"><path d=a /></g></svg>", b"<svg><g style=\"fill: red\"><path d=a /></g></svg>");
+	// Strings are kept as they are.
+	eval(b"<div style=\"content:  'a  b';  color: red\"></div>", b"<div style=\"content: 'a  b'; color: red\"></div>");
+	eval(b"<div style='font-family:  \"A  B\"'></div>", b"<div style='font-family: \"A  B\"'></div>");
+	// A newline ends a string that was never closed.
+	eval(b"<div style=\"a: 'b\n  c:  d\"></div>", b"<div style=\"a: 'b\n c: d\"></div>");
+	// Comments and escapes are left alone.
+	eval(b"<div style=\"a:  b /* ' */\"></div>", b"<div style=\"a:  b /* ' */\"></div>");
+	eval(b"<div style=\"a:  \\41  b\"></div>", b"<div style=\"a:  \\41  b\"></div>");
+}
+
+#[test]
+fn test_meta_charset() {
+	eval(b"<meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">", b"<meta charset=utf-8>");
+	eval(b"<meta content='text/html;CHARSET = \"UTF-8\"' http-equiv=content-type>", b"<meta charset=UTF-8>");
+	// Only when that is all the element does and the encoding is clear.
+	eval(
+		b"<meta http-equiv=content-type content=\"text/html; charset=utf-8\" id=a>",
+		b"<meta content=\"text/html; charset=utf-8\" http-equiv=content-type id=a>",
+	);
+	eval(b"<meta http-equiv=content-type content=text/html>", b"<meta content=text/html http-equiv=content-type>");
+	eval(
+		b"<meta http-equiv=content-type content=\"text/html; charset=\">",
+		b"<meta content=\"text/html; charset=\" http-equiv=content-type>",
+	);
+	eval(
+		b"<meta http-equiv=refresh content=\"0; url=?charset=utf-8\">",
+		b"<meta content=\"0; url=?charset=utf-8\" http-equiv=refresh>",
+	);
+	eval(b"<meta name=a content=\"charset=utf-8\">", b"<meta content=\"charset=utf-8\" name=a>");
+}
+
+#[test]
+fn test_svg_self_closing() {
+	eval(
+		b"<svg><path d=\"M0 0\"></path><g>\n</g><rect width=1></rect></svg>",
+		b"<svg><path d=\"M0 0\"/><g/><rect width=1 /></svg>",
+	);
+	eval(
+		b"<svg><clipPath id=a><circle r=1></circle></clipPath><feBlend></feBlend></svg>",
+		b"<svg><clippath id=a><circle r=1 /></clippath><feblend/></svg>",
+	);
+	// Elements with content, or where whitespace is content, keep their tags.
+	eval(
+		b"<svg><g><path/></g><text> </text><tspan></tspan></svg>",
+		b"<svg><g><path/></g><text></text><tspan></tspan></svg>",
+	);
+	// Names that aren't known SVG elements may end up as HTML elements, which can't be self closed.
+	eval(b"<svg><div></div><a></a><title></title></svg>", b"<svg><div></div><a></a><title></title></svg>");
+	// HTML inside SVG is HTML.
+	eval(
+		b"<svg><foreignObject><path></path><div> a  <b>b</b> </div></foreignObject></svg>",
+		b"<svg><foreignobject><path></path><div>a <b>b</b></div></foreignobject></svg>",
+	);
+	eval(
+		b"<svg><foreignObject><svg><path></path></svg></foreignObject></svg>",
+		b"<svg><foreignobject><svg><path/></svg></foreignobject></svg>",
+	);
+	// Outside of SVG nothing changes.
+	eval(b"<path></path><g></g>", b"<path></path><g></g>");
+}
+
+#[test]
+fn test_tbody_opening_tag_omission() {
+	eval(b"<table><tbody><tr><td>a</td></tr></tbody></table>", b"<table><tr><td>a</table>");
+	eval(b"<table>\n <tbody>\n  <tr><td>a</td></tr>\n </tbody>\n</table>", b"<table><tr><td>a</table>");
+	eval(
+		b"<table><caption>c</caption><colgroup><col></colgroup><tbody><tr><td>a</td></tr></tbody></table>",
+		b"<table><caption>c</caption><colgroup><col></colgroup><tr><td>a</table>",
+	);
+	// Not when it has attributes or doesn't start with a row.
+	eval(b"<table><tbody class=a><tr><td>a</td></tr></tbody></table>", b"<table><tbody class=a><tr><td>a</table>");
+	eval(b"<table><tbody></tbody></table>", b"<table><tbody></table>");
+	eval(b"<table><tbody><!--a--><tr><td>a</td></tr></tbody></table>", b"<table><tbody><tr><td>a</table>");
+	eval(
+		b"<table><tbody><script></script><tr><td>a</td></tr></tbody></table>",
+		b"<table><tbody><script></script><tr><td>a</table>",
+	);
+	// Not when the row would end up in the section or implied section before it.
+	eval(
+		b"<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>",
+		b"<table><thead><tr><th>a<tbody><tr><td>b</table>",
+	);
+	eval(
+		b"<table><tbody><tr><td>a</td></tr></tbody><tbody><tr><td>b</td></tr></tbody></table>",
+		b"<table><tr><td>a<tbody><tr><td>b</table>",
+	);
+	eval(
+		b"<table><tr><td>a</td></tr><tbody><tr><td>b</td></tr></tbody></table>",
+		b"<table><tr><td>a</tr><tbody><tr><td>b</table>",
+	);
+	// Only in a table.
+	eval(b"<div><tbody><tr><td>a</td></tr></tbody></div>", b"<div><tbody><tr><td>a</div>");
+}
+
+#[test]
+fn test_json_script_whitespace() {
+	eval(
+		b"<script type=\"application/ld+json\">\n  {\"a\": 1}\n </script>",
+		b"<script type=application/ld+json>{\"a\": 1}</script>",
+	);
+	eval(b"<script type=importmap> {} </script>", b"<script type=importmap>{}</script>");
+	// Other data blocks are kept as they are.
+	eval(b"<script type=text/template> <b> </script>", b"<script type=text/template> <b> </script>");
+}

@@ -22,3 +22,10 @@ pub static JAVASCRIPT_MIME_TYPES: LazyLock<FxHashSet<&'static [u8]>> = LazyLock:
 	s.insert(b"text/x-javascript");
 	s
 });
+
+/// Script types whose content is JSON, so whitespace around it is insignificant.
+pub fn is_json_script_type(typ: &[u8]) -> bool {
+	[b"application/json".as_slice(), b"application/ld+json", b"importmap", b"speculationrules"]
+		.iter()
+		.any(|t| typ.eq_ignore_ascii_case(t))
+}

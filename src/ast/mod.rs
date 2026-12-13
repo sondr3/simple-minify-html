@@ -20,6 +20,8 @@ pub enum ScriptOrStyleLang {
 	CSS,
 	Data,
 	JS,
+	// A data block holding JSON.
+	Json,
 	JSModule,
 }
 

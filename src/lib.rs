@@ -4,6 +4,7 @@ use std::io::Write;
 
 use crate::ast::c14n::c14n_serialise_ast;
 pub use crate::cfg::Cfg;
+use crate::minify::Ctx;
 use crate::minify::content::minify_content;
 use crate::parse::Parser;
 use crate::spec::tag::EMPTY_SLICE;
@@ -45,7 +46,8 @@ pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
 	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
-	minify_content(&cfg, &mut out, Namespace::Html, false, EMPTY_SLICE, parsed.children);
+	let ctx = Ctx::new(&cfg, src.as_bytes());
+	minify_content(&ctx, &mut out, Namespace::Html, false, EMPTY_SLICE, parsed.children);
 	out.shrink_to_fit();
 	out
 }

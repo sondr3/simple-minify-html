@@ -12,6 +12,8 @@ pub struct AttributeMinification {
 	pub case_insensitive: bool,
 	/// Runs of whitespace in the value can be collapsed to a single space.
 	pub collapse: bool,
+	/// The value is CSS, so runs of whitespace outside of strings can be collapsed to a single space.
+	pub collapse_css: bool,
 	/// The attribute can be removed if it has this value.
 	pub default_value: Option<&'static [u8]>,
 	/// The attribute can be removed if its value is empty.
@@ -24,6 +26,7 @@ const NONE: AttributeMinification = AttributeMinification {
 	boolean: false,
 	case_insensitive: false,
 	collapse: false,
+	collapse_css: false,
 	default_value: None,
 	redundant_if_empty: false,
 	trim: false,
@@ -32,6 +35,12 @@ const NONE: AttributeMinification = AttributeMinification {
 const BOOLEAN: AttributeMinification = AttributeMinification { boolean: true, ..NONE };
 
 const REDUNDANT_IF_EMPTY: AttributeMinification = AttributeMinification { redundant_if_empty: true, ..NONE };
+
+const STYLE: AttributeMinification =
+	AttributeMinification { collapse_css: true, redundant_if_empty: true, trim: true, ..NONE };
+
+/// A list of whitespace separated tokens, where the amount of whitespace is irrelevant.
+const TOKENS: AttributeMinification = AttributeMinification { collapse: true, trim: true, ..NONE };
 
 /// An enumerated attribute whose missing and invalid value defaults are both `value`.
 const fn enumerated_default(value: &'static [u8]) -> AttributeMinification {
@@ -80,7 +89,7 @@ fn is_boolean(attr: &[u8]) -> bool {
 fn html(tag: &[u8], attr: &[u8]) -> AttributeMinification {
 	match (tag, attr) {
 		(_, b"class") => AttributeMinification { collapse: true, redundant_if_empty: true, trim: true, ..NONE },
-		(_, b"style") => AttributeMinification { redundant_if_empty: true, trim: true, ..NONE },
+		(_, b"style") => STYLE,
 		(_, b"id" | b"dir") => REDUNDANT_IF_EMPTY,
 
 		(b"area", b"shape") => enumerated_default(b"rect"),
@@ -90,13 +99,18 @@ fn html(tag: &[u8], attr: &[u8]) -> AttributeMinification {
 		(b"form", b"method") => enumerated_default(b"get"),
 		(b"iframe" | b"img", b"loading") => enumerated_default(b"eager"),
 		(b"img", b"decoding") => enumerated_default(b"auto"),
+		(b"img" | b"source", b"srcset" | b"sizes") => TOKENS,
+		(b"link", b"imagesrcset" | b"imagesizes") => TOKENS,
 		(b"input", b"type") => enumerated_default(b"text"),
 		(b"link" | b"style", b"type") => AttributeMinification { redundant_if_empty: true, ..default(b"text/css") },
 		// The JavaScript MIME types are handled by the caller.
 		(b"script", b"type") => {
 			AttributeMinification { case_insensitive: true, redundant_if_empty: true, trim: true, ..NONE }
 		}
-		(b"style", b"media") => AttributeMinification { redundant_if_empty: true, ..default(b"all") },
+		// Without `type`, an empty `language` or one naming JavaScript means a classic script. With
+		// `type`, it is ignored.
+		(b"script", b"language") => enumerated_default(b"javascript"),
+		(b"link" | b"style", b"media") => AttributeMinification { redundant_if_empty: true, ..default(b"all") },
 
 		// `hidden` is enumerated since `until-found` was added, see `minify_attr`.
 		(_, b"hidden") => BOOLEAN,
@@ -110,7 +124,7 @@ fn html(tag: &[u8], attr: &[u8]) -> AttributeMinification {
 fn svg(attr: &[u8]) -> AttributeMinification {
 	match attr {
 		b"class" | b"id" => REDUNDANT_IF_EMPTY,
-		b"style" => AttributeMinification { redundant_if_empty: true, trim: true, ..NONE },
+		b"style" => STYLE,
 		b"d" => AttributeMinification { collapse: true, redundant_if_empty: true, trim: true, ..NONE },
 		_ => NONE,
 	}

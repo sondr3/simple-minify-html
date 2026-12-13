@@ -93,3 +93,40 @@ pub fn is_all_whitespace(val: &[u8]) -> bool {
 	}
 	true
 }
+
+/// Collapse whitespace in CSS, leaving strings as they are.
+///
+/// Nothing is done if the value has comments or escapes, as telling where strings start and end
+/// is no longer simple then.
+pub fn collapse_css_whitespace(val: &mut Bytes) {
+	if !val.iter().any(u8::is_ascii_whitespace) || val.contains(&b'\\') || val.windows(2).any(|w| w == b"/*") {
+		return;
+	}
+	let mut out = Vec::with_capacity(val.len());
+	let mut quote = None;
+	let mut in_whitespace = false;
+	for &c in val.iter() {
+		if let Some(q) = quote {
+			// An unescaped newline ends a string too, even though it makes it a bad one.
+			if c == q || matches!(c, b'\n' | b'\r' | b'\x0c') {
+				quote = None;
+			};
+			out.push(c);
+		} else if c.is_ascii_whitespace() {
+			if !in_whitespace {
+				out.push(b' ');
+			};
+			in_whitespace = true;
+			continue;
+		} else {
+			if c == b'"' || c == b'\'' {
+				quote = Some(c);
+			};
+			out.push(c);
+		};
+		in_whitespace = false;
+	}
+	if out != **val {
+		*val = Cow::Owned(out);
+	}
+}

@@ -21,7 +21,7 @@ pub fn create_common_test_data() -> HashMap<&'static [u8], &'static [u8]> {
 	t.insert(b"<ul>   \n&#32;a   </ul>", b"<ul>a</ul>");
 	t.insert(b"<ul>   \n&#32;a   b   </ul>", b"<ul>a b</ul>");
 	t.insert(b"<ul>   \n&#32;a<pre></pre>   <pre></pre>b   </ul>", b"<ul>a<pre></pre><pre></pre>b</ul>");
-	t.insert(b"<svg> <path> </path> <path> </path> </svg>", b"<svg><path></path><path></path></svg>");
+	t.insert(b"<svg> <path> </path> <path> </path> </svg>", b"<svg><path/><path/></svg>");
 	// Tag names should be case insensitive.
 	t.insert(b"<uL>   \n&#32;a   b   </UL>", b"<ul>a b</ul>");
 
@@ -190,8 +190,22 @@ pub fn create_common_test_data() -> HashMap<&'static [u8], &'static [u8]> {
 	t.insert(b"<button type=submit></button>", b"<button></button>");
 	// Attribute names should be case insensitive.
 	t.insert(b"<form meTHOD='get'></form>", b"<form></form>");
-	// These depend on the rest of the document or the browser, so they are kept.
-	t.insert(b"<a target=\"_self\"></a>", b"<a target=_self></a>");
+	// `target=_self` is the default as long as there is no `<base>` that could change it.
+	t.insert(b"<a target=\"_self\"></a>", b"<a></a>");
+	t.insert(b"<form target=_SELF></form>", b"<form></form>");
+	t.insert(b"<a target=\"_blank\"></a>", b"<a target=_blank></a>");
+	t.insert(b"<base target=_blank><a target=\"_self\"></a>", b"<base target=_blank><a target=_self></a>");
+	t.insert(b"<iframe name=a></iframe><a target=\"\"></a>", b"<iframe name=a></iframe><a></a>");
+	t.insert(b"<link rel=stylesheet media=all href=a.css>", b"<link href=a.css rel=stylesheet>");
+	t.insert(b"<link rel=stylesheet media=print href=a.css>", b"<link href=a.css media=print rel=stylesheet>");
+	t.insert(b"<script language=\"JavaScript\" src=a.js></script>", b"<script src=a.js></script>");
+	t.insert(b"<script language=vbscript></script>", b"<script language=vbscript></script>");
+	// An empty `value` is the default only where a missing one means the empty string.
+	t.insert(b"<input value=\"\">", b"<input>");
+	t.insert(b"<input type=hidden name=a value=\"\">", b"<input name=a type=hidden>");
+	t.insert(b"<input type=radio value=\"\">", b"<input type=radio value>");
+	t.insert(b"<input type=submit value=\"\">", b"<input type=submit value>");
+	// This depends on the browser, so it is kept.
 	t.insert(
 		b"<img referrerpolicy=\"no-referrer-when-downgrade\">",
 		b"<img referrerpolicy=no-referrer-when-downgrade>",

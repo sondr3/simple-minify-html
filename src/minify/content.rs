@@ -4,8 +4,8 @@ use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind};
 
 use super::rcdata::minify_rcdata;
 use crate::ast::{EMPTY, NodeData, ScriptOrStyleLang};
-use crate::cfg::Cfg;
 use crate::entity::encode::encode_entities;
+use crate::minify::Ctx;
 use crate::minify::bang::minify_bang;
 use crate::minify::comment::minify_comment;
 use crate::minify::css::minify_css;
@@ -16,7 +16,7 @@ use crate::minify::js::minify_js;
 use crate::pattern::Replacer;
 use crate::spec::tag::ns::Namespace;
 use crate::spec::tag::whitespace::{WhitespaceMinification, get_whitespace_minification_for_tag};
-use crate::whitespace::{collapse_whitespace, is_all_whitespace, left_trim, right_trim};
+use crate::whitespace::{collapse_whitespace, is_all_whitespace, left_trim, right_trim, trimmed};
 
 fn build_whatwg_chevron_replacer() -> Replacer {
 	Replacer::new(AhoCorasickBuilder::new().kind(Some(AhoCorasickKind::DFA)).build(["<"]).unwrap(), vec!["&lt;".into()])
@@ -25,7 +25,7 @@ fn build_whatwg_chevron_replacer() -> Replacer {
 static WHATWG_CHEVRON_REPLACER: LazyLock<Replacer> = LazyLock::new(build_whatwg_chevron_replacer);
 
 pub fn minify_content(
-	cfg: &Cfg,
+	ctx: &Ctx,
 	out: &mut Vec<u8>,
 	ns: Namespace,
 	descendant_of_pre: bool,
@@ -33,6 +33,7 @@ pub fn minify_content(
 	parent: &[u8],
 	mut nodes: Vec<NodeData>,
 ) {
+	let cfg = ctx.cfg;
 	let &WhitespaceMinification { collapse, destroy_whole, trim } =
 		get_whitespace_minification_for_tag(ns, parent, descendant_of_pre);
 
@@ -88,6 +89,8 @@ pub fn minify_content(
 		right_trim(value);
 	}
 
+	// The name of the last element seen, whether or not there was text after it.
+	let mut previous_sibling_element_name = EMPTY;
 	for (i, c) in nodes.into_iter().enumerate() {
 		match c {
 			NodeData::Bang { code, ended } => minify_bang(cfg, out, &code, ended),
@@ -100,25 +103,30 @@ pub fn minify_content(
 				name,
 				namespace: child_ns,
 				next_sibling_element_name,
-			} => minify_element(
-				cfg,
-				out,
-				descendant_of_pre,
-				child_ns,
-				parent,
-				&next_sibling_element_name,
-				(i as isize) == index_of_last_nonempty_text_or_elem,
-				&name,
-				attributes,
-				closing_tag,
-				children,
-			),
+			} => {
+				minify_element(
+					ctx,
+					out,
+					descendant_of_pre,
+					child_ns,
+					parent,
+					&previous_sibling_element_name,
+					&next_sibling_element_name,
+					(i as isize) == index_of_last_nonempty_text_or_elem,
+					&name,
+					attributes,
+					closing_tag,
+					children,
+				);
+				previous_sibling_element_name = name;
+			}
 			NodeData::Instruction { code, ended } => minify_instruction(cfg, out, &code, ended),
 			NodeData::RcdataContent { typ, text } => minify_rcdata(out, typ, &text),
 			NodeData::ScriptOrStyleContent { code, lang: _ } if code.is_empty() => {}
 			NodeData::ScriptOrStyleContent { code, lang } => match lang {
 				ScriptOrStyleLang::CSS => minify_css(out, &code),
 				ScriptOrStyleLang::Data => out.extend_from_slice(&code),
+				ScriptOrStyleLang::Json => out.extend_from_slice(trimmed(&code)),
 				ScriptOrStyleLang::JS | ScriptOrStyleLang::JSModule => minify_js(out, &code),
 			},
 			NodeData::Text { value } => {

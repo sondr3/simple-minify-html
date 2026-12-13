@@ -2,7 +2,7 @@ use astral_html::State;
 
 use crate::ast::{Bytes, EMPTY, ElementClosingTag, NodeData, RcdataContentType, ScriptOrStyleLang, get_attr};
 use crate::parse::tokens::{Token, Tokens};
-use crate::spec::script::JAVASCRIPT_MIME_TYPES;
+use crate::spec::script::{JAVASCRIPT_MIME_TYPES, is_json_script_type};
 use crate::spec::tag::ns::Namespace;
 use crate::spec::tag::omission::{can_omit_as_before, can_omit_as_last_node};
 use crate::spec::tag::void::VOID_TAGS;
@@ -202,6 +202,7 @@ impl<'s> Parser<'s> {
 			(_, b"script") => {
 				let lang = match get_attr(&attributes, b"type") {
 					Some(typ) if typ.as_slice() == b"module" => ScriptOrStyleLang::JSModule,
+					Some(mime) if is_json_script_type(mime.as_slice()) => ScriptOrStyleLang::Json,
 					Some(mime) if !JAVASCRIPT_MIME_TYPES.contains(mime.as_slice()) => ScriptOrStyleLang::Data,
 					_ => ScriptOrStyleLang::JS,
 				};
@@ -219,7 +220,7 @@ impl<'s> Parser<'s> {
 			(Namespace::Html, b"title") => self.parse_raw_content(State::Rcdata, &elem_name, |text| {
 				NodeData::RcdataContent { typ: RcdataContentType::Title, text }
 			}),
-			_ => self.parse_content(ns, parent, &elem_name),
+			_ => self.parse_content(ns.of_children(&elem_name), parent, &elem_name),
 		};
 
 		if !closing_tag_omitted {

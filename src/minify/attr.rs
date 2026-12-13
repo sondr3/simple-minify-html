@@ -6,14 +6,14 @@ use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind, MatchKind};
 #[cfg(feature = "css")]
 use lightningcss::stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, StyleAttribute};
 
-use crate::Cfg;
 use crate::ast::Bytes;
 use crate::entity::encode::encode_entities;
+use crate::minify::Ctx;
 use crate::pattern::Replacer;
 use crate::spec::attr::attribute_minification;
 use crate::spec::script::JAVASCRIPT_MIME_TYPES;
 use crate::spec::tag::ns::Namespace;
-use crate::whitespace::{collapse_whitespace, left_trim, remove_all_whitespace, right_trim};
+use crate::whitespace::{collapse_css_whitespace, collapse_whitespace, left_trim, remove_all_whitespace, right_trim};
 
 // To pass validation, entities MUST end with a semicolon.
 fn build_whatwg_double_quoted_replacer() -> Replacer {
@@ -154,7 +154,7 @@ pub enum AttrMinified {
 }
 
 pub fn minify_attr(
-	cfg: &Cfg,
+	ctx: &Ctx,
 	ns: Namespace,
 	tag: &[u8],
 	// True if element is <meta> and has an attribute `name` equal to `viewport`.
@@ -162,7 +162,18 @@ pub fn minify_attr(
 	name: &[u8],
 	mut value_raw: Bytes,
 ) -> AttrMinified {
+	let cfg = ctx.cfg;
 	let attr_cfg = attribute_minification(ns, tag, name);
+
+	// A missing `target` means the current browsing context, unless a `<base>` says otherwise.
+	if !ctx.has_base
+		&& ns == Namespace::Html
+		&& name == b"target"
+		&& matches!(tag, b"a" | b"area" | b"form")
+		&& (value_raw.is_empty() || value_raw.eq_ignore_ascii_case(b"_self"))
+	{
+		return AttrMinified::Redundant;
+	};
 
 	let do_not_omit =
 		cfg.keep_input_type_text_attr && tag == b"input" && name == b"type" && value_raw.eq_ignore_ascii_case(b"text");
@@ -186,6 +197,9 @@ pub fn minify_attr(
 		};
 		if should_collapse {
 			collapse_whitespace(&mut value_raw);
+		};
+		if attr_cfg.collapse_css {
+			collapse_css_whitespace(&mut value_raw);
 		};
 	};
 
