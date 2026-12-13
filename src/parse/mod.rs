@@ -181,7 +181,7 @@ impl<'s> Parser<'s> {
 						},
 						name: element.name,
 						namespace: element.namespace,
-						next_sibling_element_name: EMPTY,
+						closed_by_next_sibling: false,
 					});
 				}
 				IgnoredTag => drop(self.next()),
@@ -241,7 +241,7 @@ impl<'s> Parser<'s> {
 			closing_tag,
 			name,
 			namespace,
-			next_sibling_element_name: EMPTY,
+			closed_by_next_sibling: false,
 		}
 	}
 
@@ -269,7 +269,7 @@ impl<'s> Parser<'s> {
 				closing_tag,
 				name,
 				namespace: ns,
-				next_sibling_element_name: EMPTY,
+				closed_by_next_sibling: false,
 			});
 		};
 

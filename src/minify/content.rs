@@ -13,6 +13,7 @@ use crate::minify::element::{ElementContent, minify_element_start};
 use crate::minify::instruction::minify_instruction;
 use crate::minify::js::minify_js;
 use crate::spec::tag::ns::Namespace;
+use crate::spec::tag::omission::can_omit_as_before;
 use crate::spec::tag::whitespace::{WhitespaceMinification, get_whitespace_minification_for_tag};
 use crate::whitespace::{collapse_whitespace, is_all_whitespace, left_trim, right_trim, trimmed};
 
@@ -51,11 +52,11 @@ impl<'s> Content<'s> {
 			match n {
 				NodeData::Element { name, .. } => {
 					if index_of_last_nonempty_text_or_elem > -1
-						&& let NodeData::Element { next_sibling_element_name, .. } =
+						&& let NodeData::Element { name: previous_name, closed_by_next_sibling, .. } =
 							&mut previous_nodes[index_of_last_nonempty_text_or_elem as usize]
 					{
-						debug_assert!(next_sibling_element_name.is_empty());
-						next_sibling_element_name.clone_from(name);
+						debug_assert!(!*closed_by_next_sibling);
+						*closed_by_next_sibling = can_omit_as_before(previous_name, name);
 					};
 					found_first_text_or_elem = true;
 					index_of_last_nonempty_text_or_elem = i as isize;
@@ -137,7 +138,7 @@ pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, nodes: Vec<NodeData>) {
 				closing_tag,
 				name,
 				namespace: child_ns,
-				next_sibling_element_name,
+				closed_by_next_sibling,
 			} => {
 				let element = minify_element_start(
 					ctx,
@@ -147,7 +148,7 @@ pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, nodes: Vec<NodeData>) {
 					child_ns,
 					&content.parent,
 					&content.previous_sibling_element_name,
-					&next_sibling_element_name,
+					closed_by_next_sibling,
 					(i as isize) == content.index_of_last_nonempty_text_or_elem,
 					&name,
 					attributes,

@@ -1,4 +1,4 @@
-use crate::ast::{AttrVal, Bytes, EMPTY, ElementClosingTag, NodeData};
+use crate::ast::{AttrVal, Bytes, ElementClosingTag, NodeData};
 use crate::parse::Parser;
 use crate::parse::tokens::Token;
 use crate::spec::tag::ns::Namespace;
@@ -53,7 +53,7 @@ fn test_parse_element() {
 			closing_tag: ElementClosingTag::Present,
 			name: b"a".to_vec().into(),
 			namespace: Namespace::Html,
-			next_sibling_element_name: EMPTY,
+			closed_by_next_sibling: false,
 		}]
 	);
 }

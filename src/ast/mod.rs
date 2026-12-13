@@ -94,9 +94,9 @@ pub enum NodeData<'s> {
 		name: Bytes<'s>,
 		namespace: Namespace,
 		// WARNING: This should only be set during minification, as minification can alter tree (e.g. remove text nodes completely).
-		// If the next text or element sibling is an element, this will be set to its tag name.
-		// Otherwise, this will be empty. It should be empty on creation.
-		next_sibling_element_name: Bytes<'s>,
+		// Whether the next text or element sibling is an element that closes this one, so that its closing tag can be
+		// omitted. It should be false on creation.
+		closed_by_next_sibling: bool,
 	},
 	Instruction {
 		code: Bytes<'s>,
@@ -132,7 +132,7 @@ impl Debug for NodeData<'_> {
 				.field("ended", ended)
 				.finish(),
 			NodeData::Doctype { ended } => f.debug_struct("Doctype").field("ended", ended).finish(),
-			NodeData::Element { attributes, children, closing_tag, name, namespace, next_sibling_element_name } => f
+			NodeData::Element { attributes, children, closing_tag, name, namespace, closed_by_next_sibling } => f
 				.debug_struct("Element")
 				.field("tag", &{
 					let mut out = format!("{:?}:{}", namespace, from_utf8(name).unwrap());
@@ -143,7 +143,7 @@ impl Debug for NodeData<'_> {
 				})
 				.field("children", children)
 				.field("closing_tag", closing_tag)
-				.field("next_sibling_element_name", &from_utf8(next_sibling_element_name).unwrap().to_string())
+				.field("closed_by_next_sibling", closed_by_next_sibling)
 				.finish(),
 			NodeData::Instruction { code, ended } => f
 				.debug_struct("Instruction")

@@ -4,7 +4,7 @@ use crate::ast::{AttrVal, Attributes, Bytes, ElementClosingTag, NodeData, get_at
 use crate::minify::Ctx;
 use crate::minify::attr::{AttrMinified, minify_attr};
 use crate::spec::tag::ns::Namespace;
-use crate::spec::tag::omission::{can_omit_as_before, can_omit_as_last_node};
+use crate::spec::tag::omission::can_omit_as_last_node;
 use crate::whitespace::is_all_whitespace;
 
 /// The encoding declared by `<meta http-equiv=content-type content=...>`, if that is all the
@@ -124,8 +124,8 @@ pub fn minify_element_start<'s>(
 	parent: &[u8],
 	// Use an empty slice if there is no element before this one in the parent.
 	previous_sibling_element_tag_name: &[u8],
-	// Use an empty slice if the next element or text sibling node is not an element.
-	next_sibling_as_element_tag_name: &[u8],
+	// If the next element or text sibling node is an element that closes this one.
+	closed_by_next_sibling: bool,
 	// If the last node of the parent is an element and it's this one.
 	is_last_child_text_or_element_node: bool,
 	tag_name: &[u8],
@@ -190,8 +190,7 @@ pub fn minify_element_start<'s>(
 			_ => false,
 		};
 	let can_omit_closing_tag = !cfg.keep_closing_tags
-		&& (can_omit_as_before(tag_name, next_sibling_as_element_tag_name)
-			|| (is_last_child_text_or_element_node && can_omit_as_last_node(parent, tag_name)));
+		&& (closed_by_next_sibling || (is_last_child_text_or_element_node && can_omit_as_last_node(parent, tag_name)));
 
 	if !can_omit_opening_tag {
 		out.push(b'<');
