@@ -10,6 +10,7 @@ repository = "https://github.com/sondr3/simple-minify-html.git"
 version = "0.17.2"
 authors = ["Wilson Lin <code@wilsonl.in>", "Sondre Aasemoen <sondre@eons.io>"]
 edition = "2024"
+rust-version = "1.97"
 
 [badges]
 maintenance = { status = "experimental" }
@@ -29,7 +30,7 @@ oxc_mangler = { version = "0.77.0", optional = true }
 oxc_parser = { version = "0.77.0", optional = true }
 oxc_span = { version = "0.77.0", optional = true }
 rustc-hash = "2.1.1"
-astral-html = "0.0.4"
+astral-html = "=0.0.4"
 
 [build-dependencies]
 itertools = "0.14.0"
