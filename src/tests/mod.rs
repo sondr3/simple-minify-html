@@ -390,3 +390,42 @@ fn test_closing_tag_omission_as_last_node_needs_closing_parent() {
 	// These aren't affected.
 	eval(b"<my-select><option>a</option></my-select>b", b"<my-select><option>a</my-select>b");
 }
+
+#[test]
+fn test_mathml() {
+	// Elements can be self closed, which must be kept as they would stay open otherwise.
+	eval(b"<math><mspace/><mi>x</mi></math><p>after</p>", b"<math><mspace/><mi>x</mi></math><p>after");
+	eval(b"<math/><p>after</p>", b"<math/><p>after");
+	eval(
+		b"<math><mrow><mi>x</mi><mspace width=1em /><mo>+</mo></mrow></math>",
+		b"<math><mrow><mi>x</mi><mspace width=1em /><mo>+</mo></mrow></math>",
+	);
+	eval(
+		b"<math><semantics><mi>x</mi><annotation-xml encoding=MathML-Content><apply><plus/><ci>x</ci></apply></annotation-xml></semantics></math>",
+		b"<math><semantics><mi>x</mi><annotation-xml encoding=MathML-Content><apply><plus/><ci>x</ci></apply></annotation-xml></semantics></math>",
+	);
+	// Token elements and `<annotation-xml>` saying so hold HTML, where only void elements end at their tag.
+	eval(b"<math><mtext><b/>x</b></mtext></math>", b"<math><mtext><b>x</b></mtext></math>");
+	eval(
+		b"<math><annotation-xml encoding=\"Text/HTML\"><p>a</p><input disabled=x></annotation-xml></math>",
+		b"<math><annotation-xml encoding=Text/HTML><p>a</p><input disabled></annotation-xml></math>",
+	);
+	// Attributes are not minified as those of HTML.
+	eval(
+		b"<math><mfenced open=\"[\" close=\"]\"><mi>x</mi></mfenced></math>",
+		b"<math><mfenced close=] open=[><mi>x</mi></mfenced></math>",
+	);
+}
+
+#[test]
+fn test_svg_text_whitespace() {
+	// Whitespace between the children of formatting elements with mixed case names is content.
+	eval(
+		b"<svg><text><textPath href=#p><tspan>A</tspan> <tspan>B</tspan></textPath></text></svg>",
+		b"<svg><text><textpath href=#p><tspan>A</tspan> <tspan>B</tspan></textpath></text></svg>",
+	);
+	eval(
+		b"<svg><linearGradient id=a>  <stop offset=0 />  </linearGradient></svg>",
+		b"<svg><lineargradient id=a><stop offset=0 /></lineargradient></svg>",
+	);
+}

@@ -150,6 +150,7 @@ static HTML_TAG_WHITESPACE_MINIFICATION: LazyLock<FxHashMap<&'static [u8], &'sta
 
 static SVG_TAG_WHITESPACE_MINIFICATION: LazyLock<FxHashMap<&'static [u8], &'static WhitespaceMinification>> =
 	LazyLock::new(|| {
+		// Tag names are lowercased by the parser, so they are lowercase here too.
 		let mut m = FxHashMap::<&'static [u8], &'static WhitespaceMinification>::default();
 
 		// Content tags.
@@ -159,49 +160,49 @@ static SVG_TAG_WHITESPACE_MINIFICATION: LazyLock<FxHashMap<&'static [u8], &'stat
 
 		// Formatting tags.
 		m.insert(b"a", FORMATTING);
-		m.insert(b"altGlyph", FORMATTING);
+		m.insert(b"altglyph", FORMATTING);
 		m.insert(b"tspan", FORMATTING);
-		m.insert(b"textPath", FORMATTING);
+		m.insert(b"textpath", FORMATTING);
 		m.insert(b"tref", FORMATTING);
 
 		// Layout tags.
-		m.insert(b"altGlyphDef", LAYOUT);
-		m.insert(b"altGlyphItem", LAYOUT);
+		m.insert(b"altglyphdef", LAYOUT);
+		m.insert(b"altglyphitem", LAYOUT);
 		m.insert(b"animate", LAYOUT);
-		m.insert(b"animateColor", LAYOUT);
-		m.insert(b"animateMotion", LAYOUT);
-		m.insert(b"animateTransform", LAYOUT);
+		m.insert(b"animatecolor", LAYOUT);
+		m.insert(b"animatemotion", LAYOUT);
+		m.insert(b"animatetransform", LAYOUT);
 		m.insert(b"circle", LAYOUT);
-		m.insert(b"clipPath", LAYOUT);
+		m.insert(b"clippath", LAYOUT);
 		m.insert(b"cursor", LAYOUT);
 		m.insert(b"defs", LAYOUT);
 		m.insert(b"discard", LAYOUT);
 		m.insert(b"ellipse", LAYOUT);
-		m.insert(b"feBlend", LAYOUT);
-		m.insert(b"feColorMatrix", LAYOUT);
-		m.insert(b"feComponentTransfer", LAYOUT);
-		m.insert(b"feComposite", LAYOUT);
-		m.insert(b"feConvolveMatrix", LAYOUT);
-		m.insert(b"feDiffuseLighting", LAYOUT);
-		m.insert(b"feDisplacementMap", LAYOUT);
-		m.insert(b"feDistantLight", LAYOUT);
-		m.insert(b"feDropShadow", LAYOUT);
-		m.insert(b"feFlood", LAYOUT);
-		m.insert(b"feFuncA", LAYOUT);
-		m.insert(b"feFuncB", LAYOUT);
-		m.insert(b"feFuncG", LAYOUT);
-		m.insert(b"feFuncR", LAYOUT);
-		m.insert(b"feGaussianBlur", LAYOUT);
-		m.insert(b"feImage", LAYOUT);
-		m.insert(b"feMerge", LAYOUT);
-		m.insert(b"feMergeNode", LAYOUT);
-		m.insert(b"feMorphology", LAYOUT);
-		m.insert(b"feOffset", LAYOUT);
-		m.insert(b"fePointLight", LAYOUT);
-		m.insert(b"feSpecularLighting", LAYOUT);
-		m.insert(b"feSpotLight", LAYOUT);
-		m.insert(b"feTile", LAYOUT);
-		m.insert(b"feTurbulence", LAYOUT);
+		m.insert(b"feblend", LAYOUT);
+		m.insert(b"fecolormatrix", LAYOUT);
+		m.insert(b"fecomponenttransfer", LAYOUT);
+		m.insert(b"fecomposite", LAYOUT);
+		m.insert(b"feconvolvematrix", LAYOUT);
+		m.insert(b"fediffuselighting", LAYOUT);
+		m.insert(b"fedisplacementmap", LAYOUT);
+		m.insert(b"fedistantlight", LAYOUT);
+		m.insert(b"fedropshadow", LAYOUT);
+		m.insert(b"feflood", LAYOUT);
+		m.insert(b"fefunca", LAYOUT);
+		m.insert(b"fefuncb", LAYOUT);
+		m.insert(b"fefuncg", LAYOUT);
+		m.insert(b"fefuncr", LAYOUT);
+		m.insert(b"fegaussianblur", LAYOUT);
+		m.insert(b"feimage", LAYOUT);
+		m.insert(b"femerge", LAYOUT);
+		m.insert(b"femergenode", LAYOUT);
+		m.insert(b"femorphology", LAYOUT);
+		m.insert(b"feoffset", LAYOUT);
+		m.insert(b"fepointlight", LAYOUT);
+		m.insert(b"fespecularlighting", LAYOUT);
+		m.insert(b"fespotlight", LAYOUT);
+		m.insert(b"fetile", LAYOUT);
+		m.insert(b"feturbulence", LAYOUT);
 		m.insert(b"filter", LAYOUT);
 		m.insert(b"font-face-format", LAYOUT);
 		m.insert(b"font-face-name", LAYOUT);
@@ -209,16 +210,16 @@ static SVG_TAG_WHITESPACE_MINIFICATION: LazyLock<FxHashMap<&'static [u8], &'stat
 		m.insert(b"font-face-uri", LAYOUT);
 		m.insert(b"font-face", LAYOUT);
 		m.insert(b"font", LAYOUT);
-		m.insert(b"foreignObject", LAYOUT);
+		m.insert(b"foreignobject", LAYOUT);
 		m.insert(b"g", LAYOUT);
 		m.insert(b"glyph", LAYOUT);
-		m.insert(b"glyphRef", LAYOUT);
+		m.insert(b"glyphref", LAYOUT);
 		m.insert(b"hatch", LAYOUT);
 		m.insert(b"hatchpath", LAYOUT);
 		m.insert(b"hkern", LAYOUT);
 		m.insert(b"image", LAYOUT);
 		m.insert(b"line", LAYOUT);
-		m.insert(b"linearGradient", LAYOUT);
+		m.insert(b"lineargradient", LAYOUT);
 		m.insert(b"marker", LAYOUT);
 		m.insert(b"mask", LAYOUT);
 		m.insert(b"mesh", LAYOUT);
@@ -232,7 +233,7 @@ static SVG_TAG_WHITESPACE_MINIFICATION: LazyLock<FxHashMap<&'static [u8], &'stat
 		m.insert(b"pattern", LAYOUT);
 		m.insert(b"polygon", LAYOUT);
 		m.insert(b"polyline", LAYOUT);
-		m.insert(b"radialGradient", LAYOUT);
+		m.insert(b"radialgradient", LAYOUT);
 		m.insert(b"rect", LAYOUT);
 		m.insert(b"set", LAYOUT);
 		m.insert(b"solidcolor", LAYOUT);
@@ -254,7 +255,8 @@ pub fn get_whitespace_minification_for_tag(
 	descendant_of_pre: bool,
 ) -> &'static WhitespaceMinification {
 	match ns {
-		Namespace::Html => {
+		// MathML has no rules of its own, and its names don't clash with those of HTML.
+		Namespace::Html | Namespace::MathMl => {
 			if descendant_of_pre {
 				WHITESPACE_SENSITIVE
 			} else if tag_name.is_empty() {

@@ -130,11 +130,21 @@ fn svg(attr: &[u8]) -> AttributeMinification {
 	}
 }
 
+fn mathml(attr: &[u8]) -> AttributeMinification {
+	match attr {
+		b"class" | b"id" => REDUNDANT_IF_EMPTY,
+		b"style" => STYLE,
+		// Nothing else is known to be safe, `open` on `<mfenced>` is a delimiter and not a boolean.
+		_ => NONE,
+	}
+}
+
 /// Look up how the attribute `attr` on the element `tag` may be minified. Both names must be
 /// lowercase.
 pub fn attribute_minification(ns: Namespace, tag: &[u8], attr: &[u8]) -> AttributeMinification {
 	match ns {
 		Namespace::Html => html(tag, attr),
+		Namespace::MathMl => mathml(attr),
 		Namespace::Svg => svg(attr),
 	}
 }

@@ -131,6 +131,8 @@ pub fn minify_element(
 		attributes = vec![(Cow::Borrowed(b"charset".as_slice()), AttrVal { quote: None, value: Cow::Owned(charset) })];
 	};
 
+	let ns_of_children = ns.of_children(tag_name, &attributes);
+
 	let drop_empty_value = is_html && tag_name == b"input" && input_value_defaults_to_empty(&attributes);
 
 	if ns == Namespace::Svg
@@ -224,7 +226,7 @@ pub fn minify_element(
 	minify_content(
 		ctx,
 		out,
-		ns.of_children(tag_name),
+		ns_of_children,
 		descendant_of_pre || (ns == Namespace::Html && tag_name == b"pre"),
 		tag_name,
 		children,

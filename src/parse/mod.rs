@@ -184,8 +184,8 @@ impl<'s> Parser<'s> {
 			unreachable!("parse_element called without a start tag next");
 		};
 
-		// Embedded svg tags are immediately in the svg namespace and must be parsed as such.
-		let ns = if *elem_name == *b"svg" { Namespace::Svg } else { ns };
+		// Embedded svg and math tags are immediately in their own namespace and must be parsed as such.
+		let ns = ns.of_element(&elem_name);
 
 		// Only foreign elements can be self closed.
 		let closing_tag = if self_closing && ns != Namespace::Html {
@@ -230,7 +230,7 @@ impl<'s> Parser<'s> {
 			}),
 			_ => {
 				*self.open.entry(elem_name.clone()).or_default() += 1;
-				let content = self.parse_content(ns.of_children(&elem_name), &elem_name);
+				let content = self.parse_content(ns.of_children(&elem_name, &attributes), &elem_name);
 				if let Some(count) = self.open.get_mut(&elem_name) {
 					*count -= 1;
 					if *count == 0 {
