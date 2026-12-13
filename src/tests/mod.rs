@@ -166,3 +166,101 @@ fn test_doctype_minification() {
         br#"<!doctype html>"#,
     )
 }
+
+fn eval_default(src: &'static [u8], expected: &'static [u8]) {
+    eval_with_cfg(src, expected, Cfg::new());
+}
+
+#[test]
+fn test_source_ending_inside_a_token() {
+    // Tags, comments and instructions that never end are dropped.
+    eval_default(b"<div class=\"a", b"");
+    eval_default(b"<div class=a", b"");
+    eval_default(b"<!-- unterminated", b"");
+    eval_default(b"<?php unterminated", b"");
+    // Bangs and doctypes are kept, without adding the missing `>`.
+    eval_default(b"<!bang unterminated", b"<!bang unterminated");
+    eval_default(b"<!doctype html", b"<!doctype html");
+    eval_default(b"<p>a<!", b"<p>a<!");
+    eval_default(b"<p>a<!-", b"<p>a<!-");
+    // A `<` that doesn't start anything is text.
+    eval_default(b"<p>a<", b"<p>a&lt;");
+    eval_default(b"<p>a</", b"<p>a&lt;/");
+}
+
+#[test]
+fn test_attribute_parsing() {
+    // The first attribute wins if there are duplicates.
+    eval_default(b"<a x=1 x=2 X=3>", b"<a x=1>");
+    eval_default(b"<DIV ID=A>x</Div>", b"<div id=A>x</div>");
+    eval_default(b"<a b='c\"d' e=\"f'g\" h=i>", b"<a b='c\"d' e=\"f'g\" h=i>");
+    // A slash at the end of an unquoted value is part of the value.
+    eval_default(b"<img src=x/>", b"<img src=x/>");
+    eval_default(b"<svg><circle r=1/></svg>", b"<svg><circle r=1/>");
+    // Newlines are normalised.
+    eval_default(b"<p title=\"\r\nq\">", b"<p title=\"\nq\">");
+    eval_default(
+        b"<a href=a&amp=b&copy;&notit;&ampx>&amp&ampx&#x41;&#65&#xD800;&unknown;",
+        b"<a href=\"a&amp=b\xc2\xa9&notit;&ampx\">&&xAA\xef\xbf\xbd&unknown;",
+    );
+}
+
+#[test]
+fn test_bangs_comments_and_instructions() {
+    eval_default(
+        b"a\r\nb<!foo>\r\n<!--c-->\r\n<?php x ?>\r\n",
+        b"a b<!foo><?php x ?>",
+    );
+    eval_default(
+        b"\xc3\xa6\xc3\xb8<!bang>\xc3\xa5<?pi d?>z",
+        b"\xc3\xa6\xc3\xb8<!bang>\xc3\xa5<?pi d?>z",
+    );
+    eval_default(b"<?xml version=\"1.0\"?><p>", b"<?xml version=\"1.0\"?><p>");
+    eval_default(b"<![CDATA[x]]>y", b"<![CDATA[x]]>y");
+}
+
+#[test]
+fn test_script_and_rcdata_content() {
+    // Escaped script content doesn't end at the first `</script>`. Not JavaScript, so that the
+    // content is kept as is with the `js` feature.
+    eval_default(
+        b"<script type=text/plain><!--<script></script>--></script><b>x",
+        b"<script type=text/plain><!--<script></script>--></script><b>x",
+    );
+    eval_default(
+        b"<script type=text/plain>if (a</b) {}</script>",
+        b"<script type=text/plain>if (a</b) {}</script>",
+    );
+    eval_default(
+        b"<textarea>\n&lt;b&gt;</TEXTAREA>x",
+        b"<textarea>\n<b></textarea>x",
+    );
+    // `</title<` doesn't end the title.
+    eval_default(b"<title>a</title</title>", b"<title>a&lt;/title</title>");
+    // `<title>` and `<script>` are ordinary elements in SVG.
+    eval_default(
+        b"<svg><title>a<b>c</b></title><script/><path d=1 /></svg>",
+        b"<svg><title>a<b>c</b></title><script/><path d=1 /></svg>",
+    );
+    eval_default(b"<plaintext><b>x", b"<plaintext><b>x");
+    eval_default(
+        b"<noscript><b>x</b></noscript>",
+        b"<noscript><b>x</b></noscript>",
+    );
+    eval_default(b"<iframe><b>x</b></iframe>", b"<iframe><b>x</b></iframe>");
+}
+
+#[test]
+fn test_malformed_tags() {
+    eval_default(b"<div></ div x=\">\">5", b"<div>\">5");
+    eval_default(b"<p>a</>b</p x=\">\">c", b"<p>ab</p>c");
+    eval_default(
+        b"<div>< /div>< span><1>",
+        b"<div>&lt; /div>&lt; span>&lt;1>",
+    );
+    eval_default(
+        b"<x:a:b:--d09>t</x:a:b:--d09>",
+        b"<x:a:b:--d09>t</x:a:b:--d09>",
+    );
+    eval_default(b"<br></br><p></p></p>", b"<br><p>");
+}
