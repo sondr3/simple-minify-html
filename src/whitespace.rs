@@ -1,4 +1,6 @@
-use crate::code_gen::codepoints::WHITESPACE;
+use std::borrow::Cow;
+
+use crate::{ast::Bytes, code_gen::codepoints::WHITESPACE};
 
 pub fn trimmed(val: &[u8]) -> &[u8] {
     let mut start = 0;
@@ -14,23 +16,37 @@ pub fn trimmed(val: &[u8]) -> &[u8] {
     &val[start..end]
 }
 
-pub fn left_trim(val: &mut Vec<u8>) {
+pub fn left_trim(val: &mut Bytes) {
     let mut len = 0;
     while val.get(len).filter(|&&c| WHITESPACE[c]).is_some() {
         len += 1;
     }
-    val.drain(0..len);
+    match val {
+        Cow::Borrowed(v) => *v = &v[len..],
+        Cow::Owned(v) => drop(v.drain(0..len)),
+    }
 }
 
-pub fn right_trim(val: &mut Vec<u8>) {
+pub fn right_trim(val: &mut Bytes) {
     let mut retain = val.len();
     while retain > 0 && val.get(retain - 1).filter(|&&c| WHITESPACE[c]).is_some() {
         retain -= 1;
     }
-    val.truncate(retain);
+    match val {
+        Cow::Borrowed(v) => *v = &v[..retain],
+        Cow::Owned(v) => v.truncate(retain),
+    }
 }
 
-pub fn collapse_whitespace(val: &mut Vec<u8>) {
+pub fn collapse_whitespace(val: &mut Bytes) {
+    // Only take ownership if there is something to collapse.
+    let collapsed = |(i, &c): (usize, &u8)| {
+        !WHITESPACE[c] || (c == b' ' && !val.get(i + 1).is_some_and(|&n| WHITESPACE[n]))
+    };
+    if val.iter().enumerate().all(collapsed) {
+        return;
+    }
+    let val = val.to_mut();
     let mut write = 0;
     let mut in_whitespace = false;
     for i in 0..val.len() {
@@ -51,7 +67,11 @@ pub fn collapse_whitespace(val: &mut Vec<u8>) {
     val.truncate(write);
 }
 
-pub fn remove_all_whitespace(val: &mut Vec<u8>) {
+pub fn remove_all_whitespace(val: &mut Bytes) {
+    if !val.iter().any(|&c| WHITESPACE[c]) {
+        return;
+    }
+    let val = val.to_mut();
     let mut write = 0;
     for i in 0..val.len() {
         let c = val[i];

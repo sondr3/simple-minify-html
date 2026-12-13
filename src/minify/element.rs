@@ -1,7 +1,5 @@
-use rustc_hash::FxHashMap;
-
 use crate::{
-    ast::{AttrVal, ElementClosingTag, NodeData},
+    ast::{Attributes, ElementClosingTag, NodeData, get_attr},
     cfg::Cfg,
     minify::{
         attr::{AttrMinified, minify_attr},
@@ -26,7 +24,7 @@ pub fn minify_element(
     // If the last node of the parent is an element and it's this one.
     is_last_child_text_or_element_node: bool,
     tag_name: &[u8],
-    attributes: FxHashMap<Vec<u8>, AttrVal>,
+    attributes: Attributes,
     closing_tag: ElementClosingTag,
     children: Vec<NodeData>,
 ) {
@@ -35,8 +33,7 @@ pub fn minify_element(
     let mut unquoted = Vec::new();
 
     let is_meta_viewport = tag_name == b"meta"
-        && attributes
-            .get(b"name".as_ref())
+        && get_attr(&attributes, b"name")
             .filter(|a| a.value.eq_ignore_ascii_case(b"viewport"))
             .is_some();
 

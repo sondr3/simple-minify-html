@@ -8,6 +8,7 @@ use lightningcss::stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, Sty
 
 use crate::{
     Cfg,
+    ast::Bytes,
     code_gen::attrs::ATTRS,
     entity::encode::encode_entities,
     pattern::Replacer,
@@ -178,7 +179,7 @@ pub fn minify_attr(
     // True if element is <meta> and has an attribute `name` equal to `viewport`.
     is_meta_viewport: bool,
     name: &[u8],
-    mut value_raw: Vec<u8>,
+    mut value_raw: Bytes,
 ) -> AttrMinified {
     let attr_cfg = ATTRS.get(ns, tag, name);
 
@@ -230,21 +231,19 @@ pub fn minify_attr(
             Err(_err) => None,
         };
         if let Some(min) = result {
-            value_raw = min.into_bytes();
+            value_raw = min.into_bytes().into();
         };
     }
 
     // Make lowercase before checking against default value or JAVASCRIPT_MIME_TYPES.
-    if should_lowercase {
-        value_raw.make_ascii_lowercase();
+    if should_lowercase && value_raw.iter().any(u8::is_ascii_uppercase) {
+        value_raw.to_mut().make_ascii_lowercase();
     };
 
     if !do_not_omit
         && ((value_raw.is_empty() && redundant_if_empty)
-            || default_value.filter(|dv| dv == &value_raw).is_some()
-            || (tag == b"script"
-                && name == b"type"
-                && JAVASCRIPT_MIME_TYPES.contains(value_raw.as_slice())))
+            || default_value.filter(|dv| **dv == *value_raw).is_some()
+            || (tag == b"script" && name == b"type" && JAVASCRIPT_MIME_TYPES.contains(&*value_raw)))
     {
         return AttrMinified::Redundant;
     };

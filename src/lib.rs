@@ -6,7 +6,7 @@ pub use crate::cfg::Cfg;
 use crate::{
     ast::c14n::c14n_serialise_ast,
     minify::content::minify_content,
-    parse::{Code, content::parse_content},
+    parse::Parser,
     spec::tag::{EMPTY_SLICE, ns::Namespace},
 };
 
@@ -43,8 +43,8 @@ mod whitespace;
 /// ```
 #[must_use]
 pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
-    let mut code = Code::new_with_opts(src);
-    let parsed = parse_content(&mut code, Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
+    let src = String::from_utf8_lossy(src);
+    let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
     let mut out = Vec::with_capacity(src.len());
     let cfg = cfg.unwrap_or_default();
     minify_content(
@@ -60,8 +60,8 @@ pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
 }
 
 pub fn canonicalize<T: Write>(out: &mut T, src: &[u8]) -> std::io::Result<()> {
-    let mut code = Code::new(src);
-    let parsed = parse_content(&mut code, Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
+    let src = String::from_utf8_lossy(src);
+    let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
     for c in parsed.children {
         c14n_serialise_ast(out, &c)?;
     }

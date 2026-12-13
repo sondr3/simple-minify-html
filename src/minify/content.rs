@@ -4,7 +4,7 @@ use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind};
 
 use super::rcdata::minify_rcdata;
 use crate::{
-    ast::{NodeData, ScriptOrStyleLang},
+    ast::{EMPTY, NodeData, ScriptOrStyleLang},
     cfg::Cfg,
     entity::encode::encode_entities,
     minify::{
@@ -62,7 +62,7 @@ pub fn minify_content(
                     } = &mut previous_nodes[index_of_last_nonempty_text_or_elem as usize]
                     {
                         debug_assert!(next_sibling_element_name.is_empty());
-                        next_sibling_element_name.extend_from_slice(name);
+                        next_sibling_element_name.clone_from(name);
                     };
                 };
                 found_first_text_or_elem = true;
@@ -81,7 +81,7 @@ pub fn minify_content(
                 // so the adjacent nodes to a text node (not counting comments/bangs/etc.) should be elements.
                 // TODO debug_assert this and add tests.
                 if destroy_whole && is_all_whitespace(value) {
-                    value.clear();
+                    *value = EMPTY;
                 } else if collapse {
                     collapse_whitespace(value);
                 };
