@@ -183,7 +183,7 @@ fn test_attribute_parsing() {
 	eval_default(b"<a b='c\"d' e=\"f'g\" h=i>", b"<a b='c\"d' e=\"f'g\" h=i>");
 	// A slash at the end of an unquoted value is part of the value.
 	eval_default(b"<img src=x/>", b"<img src=x/>");
-	eval_default(b"<svg><circle r=1/></svg>", b"<svg><circle r=1/>");
+	eval_default(b"<svg><circle r=1/></svg>", b"<svg><circle r=1/></svg>");
 	// Newlines are normalised.
 	eval_default(b"<p title=\"\r\nq\">", b"<p title=\"\nq\">");
 	eval_default(
@@ -354,4 +354,39 @@ fn test_json_script_whitespace() {
 	eval(b"<script type=importmap> {} </script>", b"<script type=importmap>{}</script>");
 	// Other data blocks are kept as they are.
 	eval(b"<script type=text/template> <b> </script>", b"<script type=text/template> <b> </script>");
+}
+
+#[test]
+fn test_closing_tag_of_ancestor() {
+	// A closing tag closes everything still open inside its element.
+	eval(b"<table><tr><td>x</table><p>after</p>", b"<table><tr><td>x</table><p>after");
+	eval(b"<ul><li><p>a</ul><div>after</div>", b"<ul><li><p>a</ul><div>after</div>");
+	eval(
+		b"<select><optgroup label=g><option>a</select><p>after</p>",
+		b"<select><optgroup label=g><option>a</select><p>after",
+	);
+	eval(b"<dl><dt>a<dd><p>b</dl><p>after</p>", b"<dl><dt>a<dd><p>b</dl><p>after");
+	eval(b"<table><tr><td>a<tr><td>b</td></tr></table><p>after</p>", b"<table><tr><td>a<tr><td>b</table><p>after");
+	eval(b"<div><span>a</div>b", b"<div><span>a</div>b");
+	eval(b"<div><div><span><b>a</div>b</div>c", b"<div><div><span><b>a</div>b</div>c");
+	// A closing tag without an open element is still dropped.
+	eval(b"<div><span>a</p>b</span></div>", b"<div><span>ab</span></div>");
+	eval(b"<div><p>a</p></div></p>b", b"<div><p>a</div>b");
+}
+
+#[test]
+fn test_closing_tag_omission_as_last_node_needs_closing_parent() {
+	eval(b"<div><p>a</p></div>b", b"<div><p>a</div>b");
+	eval(b"<ul><li>a</li></ul>b", b"<ul><li>a</ul>b");
+	eval(b"<dl><dt>a</dt><dd>b</dd></dl>c", b"<dl><dt>a<dd>b</dl>c");
+	eval(b"<td><p>a</p></td>", b"<td><p>a");
+	// The closing tag of these parents doesn't close a `<p>`, `<li>` or `<dd>`.
+	eval(b"<my-card><p>a</p></my-card>b", b"<my-card><p>a</p></my-card>b");
+	eval(b"<span><p>a</p></span>b", b"<span><p>a</p></span>b");
+	eval(b"<b><p>a</p></b>b", b"<b><p>a</p></b>b");
+	eval(b"<a href=x><li>a</li></a>b", b"<a href=x><li>a</li></a>b");
+	eval(b"<my-list><li>a</li><li>b</li></my-list>c", b"<my-list><li>a<li>b</li></my-list>c");
+	eval(b"<slot><dd>a</dd></slot>b", b"<slot><dd>a</dd></slot>b");
+	// These aren't affected.
+	eval(b"<my-select><option>a</option></my-select>b", b"<my-select><option>a</my-select>b");
 }

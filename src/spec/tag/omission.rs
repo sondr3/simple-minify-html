@@ -10,14 +10,59 @@ enum ClosingTagOmissionRuleIfLast {
 	Always,
 	// Closing tag can never be omitted if it's the last node of its parent's children.
 	Never,
-	// Closing tag can be omitted if it's the last node of its parent's children and the parent tag name is not one of these.
-	ParentIsNot(FxHashSet<&'static [u8]>),
+	// Closing tag can be omitted if it's the last node of its parent's children and the closing tag of the parent closes
+	// it, see `closing_tag_closes_children`.
+	ParentClosesChildren,
+}
+
+/// Whether the closing tag of `parent` also closes any `<p>`, `<li>` or `<dd>` still open inside it.
+///
+/// The parser ignores the closing tag of every other element while one of those is open, or moves
+/// nodes around for a formatting element like `<b>`, so their closing tag has to stay in e.g.
+/// `<my-card><p>text</p></my-card>` and `<span><p>text</p></span>`.
+///
+/// Use an empty slice for `parent` if none, where the end of the document closes everything.
+fn closing_tag_closes_children(parent: &[u8]) -> bool {
+	matches!(
+		parent,
+		b"" | b"address"
+			| b"article"
+			| b"aside"
+			| b"blockquote"
+			| b"body" | b"button"
+			| b"caption"
+			| b"center"
+			| b"dd" | b"details"
+			| b"dialog"
+			| b"dir" | b"div"
+			| b"dl" | b"dt"
+			| b"fieldset"
+			| b"figcaption"
+			| b"figure"
+			| b"footer"
+			| b"form" | b"h1"
+			| b"h2" | b"h3"
+			| b"h4" | b"h5"
+			| b"h6" | b"header"
+			| b"hgroup"
+			| b"html" | b"li"
+			| b"listing"
+			| b"main" | b"marquee"
+			| b"menu" | b"nav"
+			| b"object"
+			| b"ol" | b"pre"
+			| b"search"
+			| b"section"
+			| b"summary"
+			| b"td" | b"template"
+			| b"th" | b"ul"
+	)
 }
 
 // What this means in effect while parsing:
 // - Given we are processing the content of some element B, which itself is inside A (e.g. <A><B>):
 //   - If we see `</C` and B != C:
-//     - If C == A and C is compatible with is_last, B is closed implicitly.
+//     - If C is A or any other open ancestor, B is closed implicitly.
 //   - If we see `<C` and maybe B == C:
 //     - If C is in followed_by, B is closed implicitly.
 struct ClosingTagOmissionRule {
@@ -52,7 +97,7 @@ static LI_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock
 		s.insert(b"li");
 		s
 	},
-	is_last: ClosingTagOmissionRuleIfLast::Always,
+	is_last: ClosingTagOmissionRuleIfLast::ParentClosesChildren,
 });
 
 static DT_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock::new(|| ClosingTagOmissionRule {
@@ -72,7 +117,7 @@ static DD_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock
 		s.insert(b"dt");
 		s
 	},
-	is_last: ClosingTagOmissionRuleIfLast::Always,
+	is_last: ClosingTagOmissionRuleIfLast::ParentClosesChildren,
 });
 
 static P_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock::new(|| {
@@ -108,16 +153,7 @@ static P_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock:
 	followed_by.insert(b"table");
 	followed_by.insert(b"ul");
 
-	let mut is_last_tags = FxHashSet::<&'static [u8]>::default();
-	is_last_tags.insert(b"a");
-	is_last_tags.insert(b"audio");
-	is_last_tags.insert(b"del");
-	is_last_tags.insert(b"ins");
-	is_last_tags.insert(b"map");
-	is_last_tags.insert(b"noscript");
-	is_last_tags.insert(b"video");
-
-	ClosingTagOmissionRule { followed_by, is_last: ClosingTagOmissionRuleIfLast::ParentIsNot(is_last_tags) }
+	ClosingTagOmissionRule { followed_by, is_last: ClosingTagOmissionRuleIfLast::ParentClosesChildren }
 });
 
 static RT_CLOSING_TAG_OMISSION_RULE: LazyLock<ClosingTagOmissionRule> = LazyLock::new(|| ClosingTagOmissionRule {
@@ -244,7 +280,7 @@ pub fn can_omit_as_last_node(parent: &[u8], child: &[u8]) -> bool {
 		.filter(|r| match &r.is_last {
 			ClosingTagOmissionRuleIfLast::Always => true,
 			ClosingTagOmissionRuleIfLast::Never => false,
-			ClosingTagOmissionRuleIfLast::ParentIsNot(parents) => !parents.contains(parent),
+			ClosingTagOmissionRuleIfLast::ParentClosesChildren => closing_tag_closes_children(parent),
 		})
 		.is_some()
 }

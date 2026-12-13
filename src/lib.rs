@@ -43,7 +43,7 @@ mod whitespace;
 #[must_use]
 pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
 	let src = String::from_utf8_lossy(src);
-	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
+	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE);
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
 	let ctx = Ctx::new(&cfg, src.as_bytes());
@@ -54,7 +54,7 @@ pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Vec<u8> {
 
 pub fn canonicalize<T: Write>(out: &mut T, src: &[u8]) -> std::io::Result<()> {
 	let src = String::from_utf8_lossy(src);
-	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE, EMPTY_SLICE);
+	let parsed = Parser::new(&src).parse_content(Namespace::Html, EMPTY_SLICE);
 	for c in parsed.children {
 		c14n_serialise_ast(out, &c)?;
 	}

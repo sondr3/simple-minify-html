@@ -1,7 +1,6 @@
 use crate::ast::{AttrVal, Bytes, EMPTY, ElementClosingTag, NodeData};
 use crate::parse::Parser;
 use crate::parse::tokens::Token;
-use crate::spec::tag::EMPTY_SLICE;
 use crate::spec::tag::ns::Namespace;
 
 fn attr(name: &[u8], value: &[u8]) -> (Bytes<'static>, AttrVal<'static>) {
@@ -46,7 +45,7 @@ fn test_parse_tag() {
 #[test]
 fn test_parse_element() {
 	let mut parser = Parser::new(r#"<a b=\"c\"></a>"#);
-	let elem = parser.parse_element(Namespace::Html, EMPTY_SLICE);
+	let elem = parser.parse_element(Namespace::Html);
 	assert_eq!(
 		elem,
 		NodeData::Element {

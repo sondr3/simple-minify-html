@@ -1,10 +1,11 @@
 use astral_html::State;
+use rustc_hash::FxHashMap;
 
 use crate::ast::{Bytes, EMPTY, ElementClosingTag, NodeData, RcdataContentType, ScriptOrStyleLang, get_attr};
 use crate::parse::tokens::{Token, Tokens};
 use crate::spec::script::{JAVASCRIPT_MIME_TYPES, is_json_script_type};
 use crate::spec::tag::ns::Namespace;
-use crate::spec::tag::omission::{can_omit_as_before, can_omit_as_last_node};
+use crate::spec::tag::omission::can_omit_as_before;
 use crate::spec::tag::void::VOID_TAGS;
 
 #[cfg(test)]
@@ -63,11 +64,14 @@ pub struct Parser<'s> {
 	tokens: Tokens<'s>,
 	peeked: Option<Token<'s>>,
 	seen: Seen,
+	// How many elements of each name are open, so that an end tag can be matched against all of
+	// its ancestors without walking them.
+	open: FxHashMap<Bytes<'s>, usize>,
 }
 
 impl<'s> Parser<'s> {
 	pub fn new(src: &'s str) -> Self {
-		Parser { tokens: Tokens::new(src), peeked: None, seen: Seen::default() }
+		Parser { tokens: Tokens::new(src), peeked: None, seen: Seen::default(), open: FxHashMap::default() }
 	}
 
 	fn fill(&mut self) {
@@ -81,8 +85,8 @@ impl<'s> Parser<'s> {
 		self.peeked.take()
 	}
 
-	// Use empty slice for `grandparent` or `parent` if none.
-	pub fn parse_content(&mut self, ns: Namespace, grandparent: &[u8], parent: &[u8]) -> ParsedContent<'s> {
+	// Use empty slice for `parent` if none.
+	pub fn parse_content(&mut self, ns: Namespace, parent: &[u8]) -> ParsedContent<'s> {
 		use ContentType::*;
 
 		// We assume the closing tag has been omitted until we see one explicitly before EOF (or it has been omitted as per the spec).
@@ -102,21 +106,25 @@ impl<'s> Parser<'s> {
 					self.seen.maybe_ignore_html_head_body(typ, parent, name)
 				}
 				Some(Token::End { name }) => {
-					let typ = if grandparent == name.as_ref() && can_omit_as_last_node(grandparent, parent) {
-						// The upcoming closing tag implicitly closes the current element e.g. `<tr><td>(current position)</tr>`.
-						OmittedClosingTag
-					} else if VOID_TAGS.contains(name.as_ref()) || parent.is_empty() || parent != name.as_ref() {
-						// Closing tag for void element or closing tag mismatch, drop.
+					let typ = if VOID_TAGS.contains(name.as_ref()) || parent.is_empty() {
+						// Closing tag for void element or without anything to close, drop.
 						IgnoredTag
-					} else {
+					} else if parent == name.as_ref() {
 						ClosingTag
+					} else if self.open.contains_key(name) {
+						// The upcoming closing tag is for an ancestor, so it closes the current element too
+						// e.g. `<table><tr><td>(current position)</table>`. It is left for that ancestor.
+						OmittedClosingTag
+					} else {
+						// Closing tag mismatch, drop.
+						IgnoredTag
 					};
 					self.seen.maybe_ignore_html_head_body(typ, parent, name)
 				}
 				Some(_) => Leaf,
 			};
 			match typ {
-				OpeningTag => nodes.push(self.parse_element(ns, parent)),
+				OpeningTag => nodes.push(self.parse_element(ns)),
 				ClosingTag => {
 					closing_tag_omitted = false;
 					break;
@@ -170,8 +178,8 @@ impl<'s> Parser<'s> {
 		}
 	}
 
-	// A start tag must be next. `parent` should be an empty slice if it doesn't exist.
-	pub fn parse_element(&mut self, ns: Namespace, parent: &[u8]) -> NodeData<'s> {
+	// A start tag must be next.
+	pub fn parse_element(&mut self, ns: Namespace) -> NodeData<'s> {
 		let Some(Token::Start { name: elem_name, attributes, self_closing }) = self.next() else {
 			unreachable!("parse_element called without a start tag next");
 		};
@@ -220,7 +228,17 @@ impl<'s> Parser<'s> {
 			(Namespace::Html, b"title") => self.parse_raw_content(State::Rcdata, &elem_name, |text| {
 				NodeData::RcdataContent { typ: RcdataContentType::Title, text }
 			}),
-			_ => self.parse_content(ns.of_children(&elem_name), parent, &elem_name),
+			_ => {
+				*self.open.entry(elem_name.clone()).or_default() += 1;
+				let content = self.parse_content(ns.of_children(&elem_name), &elem_name);
+				if let Some(count) = self.open.get_mut(&elem_name) {
+					*count -= 1;
+					if *count == 0 {
+						self.open.remove(&elem_name);
+					}
+				}
+				content
+			}
 		};
 
 		if !closing_tag_omitted {
