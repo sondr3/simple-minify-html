@@ -1,12 +1,9 @@
 use std::iter::Enumerate;
-use std::sync::LazyLock;
 use std::vec::IntoIter;
-
-use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind};
 
 use super::rcdata::minify_rcdata;
 use crate::ast::{Bytes, EMPTY, NodeData, ScriptOrStyleLang};
-use crate::entity::encode::encode_entities;
+use crate::entity::encode::write_encoded;
 use crate::minify::Ctx;
 use crate::minify::bang::minify_bang;
 use crate::minify::comment::minify_comment;
@@ -15,16 +12,9 @@ use crate::minify::doctype::minify_doctype;
 use crate::minify::element::{ElementContent, minify_element_start};
 use crate::minify::instruction::minify_instruction;
 use crate::minify::js::minify_js;
-use crate::pattern::Replacer;
 use crate::spec::tag::ns::Namespace;
 use crate::spec::tag::whitespace::{WhitespaceMinification, get_whitespace_minification_for_tag};
 use crate::whitespace::{collapse_whitespace, is_all_whitespace, left_trim, right_trim, trimmed};
-
-fn build_whatwg_chevron_replacer() -> Replacer {
-	Replacer::new(AhoCorasickBuilder::new().kind(Some(AhoCorasickKind::DFA)).build(["<"]).unwrap(), vec!["&lt;".into()])
-}
-
-static WHATWG_CHEVRON_REPLACER: LazyLock<Replacer> = LazyLock::new(build_whatwg_chevron_replacer);
 
 // The content of an element, or of the document, that is being minified.
 struct Content<'s> {
@@ -121,6 +111,8 @@ impl<'s> Content<'s> {
 pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, nodes: Vec<NodeData>) {
 	let cfg = ctx.cfg;
 	let mut stack = vec![Content::new(EMPTY, Namespace::Html, false, false, nodes)];
+	// The attributes of the element at hand, kept around so that there is no allocation for each element.
+	let mut attrs = Vec::new();
 	while let Some(content) = stack.last_mut() {
 		let Some((i, c)) = content.nodes.next() else {
 			// The content is done, so the element it belongs to is too.
@@ -150,6 +142,7 @@ pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, nodes: Vec<NodeData>) {
 				let element = minify_element_start(
 					ctx,
 					out,
+					&mut attrs,
 					content.descendant_of_pre,
 					child_ns,
 					&content.parent,
@@ -179,9 +172,7 @@ pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, nodes: Vec<NodeData>) {
 				ScriptOrStyleLang::JSModule => minify_js(out, &code, true),
 			},
 			NodeData::Text { value } => {
-				let min = encode_entities(&value, false);
-				let min = WHATWG_CHEVRON_REPLACER.replace_all(&min);
-				out.extend_from_slice(&min);
+				write_encoded(out, &value, false, true);
 			}
 		};
 	}

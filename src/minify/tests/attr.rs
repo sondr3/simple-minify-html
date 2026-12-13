@@ -1,4 +1,4 @@
-use crate::minify::attr::{encode_unquoted, encode_using_double_quotes, encode_using_single_quotes};
+use crate::minify::attr::{encode_unquoted, encode_using_double_quotes, encode_using_single_quotes, quoted_lengths};
 
 #[test]
 fn test_encode_using_double_quotes() {
@@ -19,4 +19,22 @@ fn test_encode_unquoted() {
 		min.str(),
 		r#"&#34;123&#39;&#32;&#39;h&#32;&#32;&#32;0&#32;&amp&amp;&#32;;abbibi&#32;&#34;&#39;&#32;\&#32;&gt;&&#32;3&gt;;"#,
 	);
+}
+
+#[test]
+fn test_quoted_lengths_match_what_is_written() {
+	// Every byte on its own and next to others, so that each escape is counted as it is written.
+	for c in 0..=u8::MAX {
+		let value = [b'a', c, c, b'b'];
+		let written = (
+			encode_using_double_quotes(&value).len(),
+			encode_using_single_quotes(&value).len(),
+			encode_unquoted(&value).len(),
+		);
+		assert_eq!(quoted_lengths(&value), written, "byte {c}");
+	}
+	let value = br#"a "b" 'c' d=e`f <g>"#;
+	assert_eq!(encode_using_double_quotes(value).len(), encode_using_double_quotes(value).str().len());
+	assert_eq!(encode_using_single_quotes(value).len(), encode_using_single_quotes(value).str().len());
+	assert_eq!(encode_unquoted(value).len(), encode_unquoted(value).str().len());
 }

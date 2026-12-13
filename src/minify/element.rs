@@ -116,6 +116,8 @@ pub struct ElementContent<'s> {
 pub fn minify_element_start<'s>(
 	ctx: &Ctx,
 	out: &mut Vec<u8>,
+	// What is in it is of no use, it is only passed for its allocation.
+	attrs: &mut Vec<(Bytes<'s>, AttrMinified<'s>)>,
 	descendant_of_pre: bool,
 	ns: Namespace,
 	// Use an empty slice if none.
@@ -155,8 +157,7 @@ pub fn minify_element_start<'s>(
 	};
 
 	// Output quoted attributes, followed by unquoted, to optimise space omission between attributes.
-	let mut quoted = Vec::new();
-	let mut unquoted = Vec::new();
+	attrs.clear();
 
 	let is_meta_viewport = tag_name == b"meta"
 		&& get_attr(&attributes, b"name").filter(|a| a.value.eq_ignore_ascii_case(b"viewport")).is_some();
@@ -167,24 +168,18 @@ pub fn minify_element_start<'s>(
 		};
 		match minify_attr(ctx, ns, tag_name, is_meta_viewport, &name, value.value) {
 			AttrMinified::Redundant => {}
-			a @ AttrMinified::NoValue => unquoted.push((name, a)),
-			AttrMinified::Value(v) => {
-				debug_assert!(v.len() > 0);
-				if v.quoted() {
-					quoted.push((name, v));
-				} else {
-					unquoted.push((name, AttrMinified::Value(v)));
-				}
+			attr => {
+				debug_assert!(!matches!(&attr, AttrMinified::Value(v) if v.len() == 0));
+				attrs.push((name, attr));
 			}
 		};
 	}
 
 	// Determinism.
-	quoted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-	unquoted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+	attrs.sort_unstable_by(|a, b| (!a.1.quoted(), &a.0).cmp(&(!b.1.quoted(), &b.0)));
 
 	// Attributes list could become empty after minification, so check opening tag omission eligibility after attributes minification.
-	let has_attributes = quoted.len() + unquoted.len() > 0;
+	let has_attributes = !attrs.is_empty();
 	let can_omit_opening_tag = is_html
 		&& !has_attributes
 		&& match tag_name {
@@ -202,14 +197,7 @@ pub fn minify_element_start<'s>(
 		out.push(b'<');
 		out.extend_from_slice(tag_name);
 
-		for (name, value) in &quoted {
-			out.push(b' ');
-			out.extend_from_slice(name);
-			out.push(b'=');
-			debug_assert!(value.quoted());
-			value.out(out);
-		}
-		for (name, value) in &unquoted {
+		for (name, value) in attrs.iter() {
 			out.push(b' ');
 			out.extend_from_slice(name);
 			if let AttrMinified::Value(v) = value {
@@ -220,7 +208,7 @@ pub fn minify_element_start<'s>(
 
 		if closing_tag == ElementClosingTag::SelfClosing {
 			// Write a space only if the last attribute is unquoted.
-			if !unquoted.is_empty() {
+			if attrs.last().is_some_and(|(_, value)| !value.quoted()) {
 				out.push(b' ');
 			};
 			out.push(b'/');

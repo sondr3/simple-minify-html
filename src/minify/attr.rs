@@ -1,112 +1,96 @@
 #[cfg(feature = "css")]
 use std::str::from_utf8;
-use std::sync::LazyLock;
 
-use aho_corasick::{AhoCorasickBuilder, AhoCorasickKind, MatchKind};
 #[cfg(feature = "css")]
 use lightningcss::stylesheet::{MinifyOptions, ParserOptions, PrinterOptions, StyleAttribute};
 
 use crate::ast::Bytes;
-use crate::entity::encode::encode_entities;
+use crate::entity::encode::{may_need_encoding, write_encoded};
 use crate::minify::Ctx;
-use crate::pattern::Replacer;
 use crate::spec::attr::attribute_minification;
 use crate::spec::script::is_javascript_mime_type;
 use crate::spec::tag::ns::Namespace;
 use crate::whitespace::{collapse_css_whitespace, collapse_whitespace, left_trim, remove_all_whitespace, right_trim};
 
-// To pass validation, entities MUST end with a semicolon.
-fn build_whatwg_double_quoted_replacer() -> Replacer {
-	Replacer::new(
-		AhoCorasickBuilder::new().kind(Some(AhoCorasickKind::DFA)).build([b"\""]).unwrap(),
-		vec![b"&#34;".to_vec()],
-	)
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum Quote {
+	Double,
+	Single,
+	None,
 }
 
-// To pass validation, entities MUST end with a semicolon.
-fn build_whatwg_single_quoted_replacer() -> Replacer {
-	Replacer::new(
-		AhoCorasickBuilder::new().kind(Some(AhoCorasickKind::DFA)).build([b"'"]).unwrap(),
-		vec![b"&#39;".to_vec()],
-	)
-}
-
-// TODO Sync with WHITESPACE definition.
-static WS: &[(u8, &[u8])] =
-	&[(b'\x09', b"&#9"), (b'\x0a', b"&#10"), (b'\x0c', b"&#12"), (b'\x0d', b"&#13"), (b'\x20', b"&#32")];
-
-// If spec compliance is required, these characters must also be encoded in an unquoted attr value,
-// as well as whitespace, `<`, and `>`.
-static WHATWG_UNQUOTED: &[(u8, &[u8])] = &[(b'"', b"&#34"), (b'\'', b"&#39"), (b'=', b"&#61"), (b'`', b"&#6")];
-
-// To pass validation, entities MUST end with a semicolon.
-fn build_whatwg_unquoted_replacer() -> Replacer {
-	let mut patterns = Vec::<Vec<u8>>::new();
-	let mut replacements = Vec::<Vec<u8>>::new();
-
-	// Replace all whitespace with a numeric entity.
-	for &(ws, rep) in WS {
-		patterns.push(vec![ws]);
-		replacements.push({
-			let mut ent = rep.to_vec();
-			ent.push(b';');
-			ent
-		});
+impl Quote {
+	fn as_bytes(self) -> &'static [u8] {
+		match self {
+			Quote::Double => b"\"",
+			Quote::Single => b"'",
+			Quote::None => b"",
+		}
 	}
 
-	// Replace WHATWG-disallowed characters with a numeric entity
-	for &(ws, rep) in WHATWG_UNQUOTED {
-		patterns.push(vec![ws]);
-		replacements.push({
-			let mut ent = rep.to_vec();
-			ent.push(b';');
-			ent
-		});
+	// What `c` has to be written as in a value quoted like this, if not as is. To pass validation,
+	// entities MUST end with a semicolon.
+	fn escape(self, c: u8) -> Option<&'static [u8]> {
+		Some(match (self, c) {
+			(Quote::Double | Quote::None, b'"') => b"&#34;",
+			(Quote::Single | Quote::None, b'\'') => b"&#39;",
+			// Whitespace would end an unquoted value. The others must be encoded too if spec compliance
+			// is required.
+			(Quote::None, b'\t') => b"&#9;",
+			(Quote::None, b'\n') => b"&#10;",
+			(Quote::None, b'\x0c') => b"&#12;",
+			(Quote::None, b'\r') => b"&#13;",
+			(Quote::None, b' ') => b"&#32;",
+			(Quote::None, b'=') => b"&#61;",
+			(Quote::None, b'`') => b"&#96;",
+			(Quote::None, b'<') => b"&lt;",
+			(Quote::None, b'>') => b"&gt;",
+			_ => return None,
+		})
+	}
+}
+
+/// An attribute value and how to quote it. Nothing is escaped until it is written, so that a
+/// value that has nothing to escape is never copied.
+pub struct AttrMinifiedValue<'s> {
+	quote: Quote,
+	// Without what `quote` needs to be escaped.
+	data: Bytes<'s>,
+	// How long the value is when it is written.
+	len: usize,
+}
+
+impl<'s> AttrMinifiedValue<'s> {
+	#[cfg(test)]
+	fn new(quote: Quote, data: Bytes<'s>) -> Self {
+		let escaped = data.iter().filter_map(|&c| quote.escape(c)).map(|escape| escape.len() - 1).sum::<usize>();
+		let len = 2 * quote.as_bytes().len() + data.len() + escaped;
+		AttrMinifiedValue { quote, data, len }
 	}
 
-	// Replace all `<` with `&lt;`.
-	patterns.push(b"<".to_vec());
-	replacements.push(b"&lt;".to_vec());
-
-	// Replace all `>` with `&gt;`.
-	patterns.push(b">".to_vec());
-	replacements.push(b"&gt;".to_vec());
-
-	Replacer::new(
-		AhoCorasickBuilder::new()
-			.kind(Some(AhoCorasickKind::DFA))
-			.match_kind(MatchKind::LeftmostLongest)
-			.build(patterns)
-			.unwrap(),
-		replacements,
-	)
-}
-
-static WHATWG_DOUBLE_QUOTED_REPLACER: LazyLock<Replacer> = LazyLock::new(build_whatwg_double_quoted_replacer);
-static WHATWG_SINGLE_QUOTED_REPLACER: LazyLock<Replacer> = LazyLock::new(build_whatwg_single_quoted_replacer);
-static WHATWG_UNQUOTED_REPLACER: LazyLock<Replacer> = LazyLock::new(build_whatwg_unquoted_replacer);
-
-pub struct AttrMinifiedValue {
-	quoted: bool,
-	prefix: &'static [u8],
-	data: Vec<u8>,
-	start: usize,
-	suffix: &'static [u8],
-}
-
-impl AttrMinifiedValue {
 	pub fn quoted(&self) -> bool {
-		self.quoted
+		self.quote != Quote::None
 	}
 
 	pub fn len(&self) -> usize {
-		self.prefix.len() + (self.data.len() - self.start) + self.suffix.len()
+		self.len
 	}
 
 	pub fn out(&self, out: &mut Vec<u8>) {
-		out.extend_from_slice(self.prefix);
-		out.extend_from_slice(&self.data[self.start..]);
-		out.extend_from_slice(self.suffix);
+		let quote = self.quote.as_bytes();
+		out.extend_from_slice(quote);
+		if self.len == 2 * quote.len() + self.data.len() {
+			// Nothing to escape.
+			out.extend_from_slice(&self.data);
+		} else {
+			for &c in self.data.iter() {
+				match self.quote.escape(c) {
+					Some(escape) => out.extend_from_slice(escape),
+					None => out.push(c),
+				}
+			}
+		};
+		out.extend_from_slice(quote);
 	}
 
 	#[cfg(test)]
@@ -117,51 +101,65 @@ impl AttrMinifiedValue {
 	}
 }
 
-pub fn encode_using_double_quotes(val: &[u8]) -> AttrMinifiedValue {
-	AttrMinifiedValue {
-		quoted: true,
-		prefix: b"\"",
-		data: WHATWG_DOUBLE_QUOTED_REPLACER.replace_all(val),
-		start: 0,
-		suffix: b"\"",
-	}
+#[cfg(test)]
+pub fn encode_using_double_quotes(val: &[u8]) -> AttrMinifiedValue<'_> {
+	AttrMinifiedValue::new(Quote::Double, val.into())
 }
 
-pub fn encode_using_single_quotes(val: &[u8]) -> AttrMinifiedValue {
-	AttrMinifiedValue {
-		quoted: true,
-		prefix: b"'",
-		data: WHATWG_SINGLE_QUOTED_REPLACER.replace_all(val),
-		start: 0,
-		suffix: b"'",
-	}
+#[cfg(test)]
+pub fn encode_using_single_quotes(val: &[u8]) -> AttrMinifiedValue<'_> {
+	AttrMinifiedValue::new(Quote::Single, val.into())
 }
 
-pub fn encode_unquoted(val: &[u8]) -> AttrMinifiedValue {
-	AttrMinifiedValue {
-		quoted: false,
-		prefix: b"",
-		data: WHATWG_UNQUOTED_REPLACER.replace_all(val),
-		start: 0,
-		suffix: b"",
-	}
+#[cfg(test)]
+pub fn encode_unquoted(val: &[u8]) -> AttrMinifiedValue<'_> {
+	AttrMinifiedValue::new(Quote::None, val.into())
 }
 
-pub enum AttrMinified {
+pub enum AttrMinified<'s> {
 	Redundant,
 	NoValue,
-	Value(AttrMinifiedValue),
+	Value(AttrMinifiedValue<'s>),
 }
 
-pub fn minify_attr(
+impl AttrMinified<'_> {
+	pub fn quoted(&self) -> bool {
+		matches!(self, AttrMinified::Value(value) if value.quoted())
+	}
+}
+
+/// How long `value` is when written in double quotes, in single quotes and without quotes.
+///
+/// This is what `Quote::escape` says, but for all of them in a single pass over the value.
+pub fn quoted_lengths(value: &[u8]) -> (usize, usize, usize) {
+	let (mut double, mut single, mut unquoted) = (2 + value.len(), 2 + value.len(), value.len());
+	for &c in value.iter() {
+		match c {
+			b'"' => {
+				double += 4;
+				unquoted += 4;
+			}
+			b'\'' => {
+				single += 4;
+				unquoted += 4;
+			}
+			b'\t' | b'<' | b'>' => unquoted += 3,
+			b'\n' | b'\x0c' | b'\r' | b' ' | b'=' | b'`' => unquoted += 4,
+			_ => {}
+		}
+	}
+	(double, single, unquoted)
+}
+
+pub fn minify_attr<'s>(
 	ctx: &Ctx,
 	ns: Namespace,
 	tag: &[u8],
 	// True if element is <meta> and has an attribute `name` equal to `viewport`.
 	is_meta_viewport: bool,
 	name: &[u8],
-	mut value_raw: Bytes,
-) -> AttrMinified {
+	mut value_raw: Bytes<'s>,
+) -> AttrMinified<'s> {
 	let cfg = ctx.cfg;
 	let attr_cfg = attribute_minification(ns, tag, name);
 
@@ -243,17 +241,21 @@ pub fn minify_attr(
 		return AttrMinified::NoValue;
 	};
 
-	let encoded = encode_entities(&value_raw, true);
+	if may_need_encoding(&value_raw) {
+		let mut encoded = Vec::with_capacity(value_raw.len() + 8);
+		write_encoded(&mut encoded, &value_raw, true, false);
+		value_raw = encoded.into();
+	};
+
+	let (double, single, unquoted) = quoted_lengths(&value_raw);
 
 	// When lengths are equal, prefer double quotes to all and single quotes to unquoted.
-	let mut min = encode_using_double_quotes(&encoded);
-	let sq = encode_using_single_quotes(&encoded);
-	if sq.len() < min.len() {
-		min = sq;
+	let (mut quote, mut len) = (Quote::Double, double);
+	if single < len {
+		(quote, len) = (Quote::Single, single);
 	};
-	let uq = encode_unquoted(&encoded);
-	if uq.len() < min.len() {
-		min = uq;
+	if unquoted < len {
+		(quote, len) = (Quote::None, unquoted);
 	};
-	AttrMinified::Value(min)
+	AttrMinified::Value(AttrMinifiedValue { quote, data: value_raw, len })
 }
