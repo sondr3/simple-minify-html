@@ -205,10 +205,6 @@ impl CodePoints {
         Self([false; 256])
     }
 
-    fn contains(&self, v: u8) -> bool {
-        self.0[v as usize]
-    }
-
     fn iter(&self) -> impl Iterator<Item = u8> + '_ {
         self.0
             .iter()
@@ -266,58 +262,12 @@ impl<I: IntoIterator<Item = u8>> From<I> for CodePoints {
 // See https://infra.spec.whatwg.org/#code-points for spec.
 // TODO Full-system benchmark: are these LUTs actually faster than comparisons/branching? Esp. LUTs for less than 3 characters/comparisons.
 fn gen_codepoints_rs() -> String {
-    // Also update code_gen/tries.json when changing whitespace definition.
     let whitespace: CodePoints = [0x09u8, 0x0a, 0x0c, 0x0d, 0x20].into();
-    let c0_control: CodePoints = (0u8..=0x1f).into();
-    let control = c0_control + (0x7f..=0x9f);
     let digit: CodePoints = (b'0'..=b'9').into();
-    let upper_hex_alpha: CodePoints = (b'A'..=b'F').into();
-    let lower_hex_alpha: CodePoints = (b'a'..=b'f').into();
-    let hex_digit = digit | upper_hex_alpha | lower_hex_alpha;
     let upper_alpha: CodePoints = (b'A'..=b'Z').into();
     let lower_alpha: CodePoints = (b'a'..=b'z').into();
     let alpha = upper_alpha | lower_alpha;
-    let alphanumeric = digit | alpha;
     let alphanumeric_or_equals = digit | alpha & b'=';
-
-    // Browsers are much more lax than the spec with regards to attribute names.
-    // See https://html.spec.whatwg.org/multipage/syntax.html#syntax-attribute-name for spec.
-    // To understand browser behaviour, try parsing:
-    /*
-    <input type
-
-
-          =
-        "password"  "a"  = "b"   :cd  /e /=fg 	= /\h /i/ /j/k/l m=n=o q==\r/s/ / t] = /u  / w=//>
-    */
-    let whitespace_or_slash = whitespace & b'/';
-    let whitespace_or_slash_or_equals = whitespace_or_slash & b'=';
-    let whitespace_or_slash_or_equals_or_right_chevron = whitespace_or_slash_or_equals & b'>';
-
-    let double_quote = c(b'"');
-    let single_quote = c(b'\'');
-    // Official characters allowed in an attribute name.
-    // NOTE: Unicode noncharacters not tested.
-    // See https://html.spec.whatwg.org/multipage/syntax.html#syntax-attribute-name for spec.
-    let whatwg_attr_name_char: CodePoints = (0..=255)
-        .filter(|&c| match c {
-            b' ' | b'"' | b'\'' | b'>' | b'/' | b'=' => false,
-            c if control.contains(c) => false,
-            _ => true,
-        })
-        .into();
-    // Valid attribute quote characters.
-    // See https://html.spec.whatwg.org/multipage/introduction.html#intro-early-example for spec.
-    // Backtick is not a valid quote character according to spec.
-    let attr_quote = double_quote | single_quote;
-    // Valid unquoted attribute value characters.
-    // See https://html.spec.whatwg.org/multipage/syntax.html#unquoted for spec.
-    // Browsers seem to simply consider any characters until whitespace or `>` part of an unquoted attribute value, despite the spec having more restrictions on allowed characters.
-    let not_unquoted_attr_val_char = whitespace & b'>';
-
-    // Tag names may only use ASCII alphanumerics. However, some people also use `:` and `-`.
-    // See https://html.spec.whatwg.org/multipage/syntax.html#syntax-tag-name for spec.
-    let tag_name_char = alphanumeric & b':' & b'-';
 
     let mut code = r#"
     pub struct Lookup {
@@ -337,27 +287,11 @@ fn gen_codepoints_rs() -> String {
 
     for (name, cp) in [
         ("WHITESPACE", whitespace),
-        ("DIGIT", digit),
-        ("UPPER_HEX_ALPHA", upper_hex_alpha),
-        ("LOWER_HEX_ALPHA", lower_hex_alpha),
-        ("HEX_DIGIT", hex_digit),
         ("ALPHANUMERIC_OR_EQUALS", alphanumeric_or_equals),
-        ("WHITESPACE_OR_SLASH", whitespace_or_slash),
-        (
-            "WHITESPACE_OR_SLASH_OR_EQUALS_OR_RIGHT_CHEVRON",
-            whitespace_or_slash_or_equals_or_right_chevron,
-        ),
-        ("WHATWG_ATTR_NAME_CHAR", whatwg_attr_name_char),
-        ("DOUBLE_QUOTE", double_quote),
-        ("SINGLE_QUOTE", single_quote),
-        ("ATTR_QUOTE", attr_quote),
-        ("NOT_UNQUOTED_ATTR_VAL_CHAR", not_unquoted_attr_val_char),
-        ("TAG_NAME_CHAR", tag_name_char),
     ] {
         write!(
             &mut code,
             r#"
-        #[allow(unused)]
         pub static {name}: &Lookup = &Lookup {{
           table: {:?},
         }};
@@ -496,18 +430,20 @@ fn gen_entities_rs() -> String {
     );
     let mut shorter_encoded_entities = vec![];
     for (encoded, entity) in entities {
-        let val = format!(r#"&{:?}"#, entity.characters.as_bytes());
         trie_builder.add(
             encoded
                 .as_bytes()
                 .iter()
                 .map(|&c| CodePoints::new() & c)
                 .collect_vec(),
-            &format!("EntityType::Named({val})"),
+            "EntityType::Named",
         );
         // We should encode if encoded is shorter than decoded.
         if encoded.len() < entity.characters.len() {
-            shorter_encoded_entities.push((format!(r#"&{:?}"#, encoded.as_bytes()), val));
+            shorter_encoded_entities.push((
+                format!(r#"&{:?}"#, encoded.as_bytes()),
+                format!(r#"&{:?}"#, entity.characters.as_bytes()),
+            ));
         };
     }
 
@@ -531,7 +467,7 @@ fn gen_entities_rs() -> String {
 
       #[derive(Clone, Copy)]
       pub enum EntityType {{
-        Named(&'static [u8]),
+        Named,
         Dec,
         Hex,
       }}
