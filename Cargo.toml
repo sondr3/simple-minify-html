@@ -30,3 +30,7 @@ oxc_minifier = { version = "0.162.0", optional = true }
 oxc_parser = { version = "0.162.0", optional = true }
 oxc_span = { version = "0.162.0", optional = true }
 rustc-hash = "2.1.1"
+
+[[bench]]
+name = "minify"
+harness = false
