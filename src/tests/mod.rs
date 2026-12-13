@@ -464,3 +464,34 @@ fn test_source_that_is_not_utf8() {
 
 	assert_eq!(minify("<p>caf\u{e9}</p>".as_bytes(), None).unwrap(), "<p>caf\u{e9}".as_bytes());
 }
+
+#[test]
+fn test_collapse_whitespace() {
+	use std::borrow::Cow;
+
+	use crate::whitespace::collapse_whitespace;
+
+	for (src, expected) in [
+		("", ""),
+		("a b", "a b"),
+		(" a b ", " a b "),
+		("a  b", "a b"),
+		("a\nb", "a b"),
+		("a \nb", "a b"),
+		("a\n b", "a b"),
+		("\n", " "),
+		(" \t\n\x0c\r ", " "),
+		("  a \t b\r\n\r\nc  ", " a b c "),
+		("a b\u{a0} c\td", "a b\u{a0} c d"),
+	] {
+		let mut borrowed = Cow::Borrowed(src.as_bytes());
+		collapse_whitespace(&mut borrowed);
+		assert_eq!(borrowed, expected.as_bytes(), "borrowed {src:?}");
+		// Nothing is copied unless something changes.
+		assert_eq!(matches!(borrowed, Cow::Borrowed(_)), src == expected, "borrowed {src:?}");
+
+		let mut owned = Cow::Owned(src.as_bytes().to_vec());
+		collapse_whitespace(&mut owned);
+		assert_eq!(owned, expected.as_bytes(), "owned {src:?}");
+	}
+}

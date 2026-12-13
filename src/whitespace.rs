@@ -39,32 +39,36 @@ pub fn right_trim(val: &mut Bytes) {
 }
 
 pub fn collapse_whitespace(val: &mut Bytes) {
-	// Only take ownership if there is something to collapse.
-	let collapsed = |(i, &c): (usize, &u8)| {
-		!c.is_ascii_whitespace() || (c == b' ' && !val.get(i + 1).is_some_and(|&n| n.is_ascii_whitespace()))
-	};
-	if val.iter().enumerate().all(collapsed) {
-		return;
-	}
-	let val = val.to_mut();
-	let mut write = 0;
-	let mut in_whitespace = false;
-	for i in 0..val.len() {
-		let mut c = val[i];
-		if c.is_ascii_whitespace() {
-			if in_whitespace {
-				// Skip this character.
-				continue;
-			};
-			in_whitespace = true;
-			c = b' ';
-		} else {
-			in_whitespace = false;
+	// Whether `c` is kept, as a space if it is whitespace. Runs of whitespace become a single space.
+	fn keep(in_whitespace: &mut bool, c: &mut u8) -> bool {
+		let was_in_whitespace = std::mem::replace(in_whitespace, c.is_ascii_whitespace());
+		if *in_whitespace {
+			*c = b' ';
 		};
-		val[write] = c;
-		write += 1;
+		!(*in_whitespace && was_in_whitespace)
 	}
-	val.truncate(write);
+
+	// Only take ownership if there is something to collapse, which is any whitespace but a space on its own.
+	let mut in_whitespace = false;
+	let Some(first) = val.iter().position(|&c| {
+		let was_in_whitespace = std::mem::replace(&mut in_whitespace, c.is_ascii_whitespace());
+		in_whitespace && (was_in_whitespace || c != b' ')
+	}) else {
+		return;
+	};
+
+	let mut in_whitespace = false;
+	match val {
+		Cow::Owned(val) => val.retain_mut(|c| keep(&mut in_whitespace, c)),
+		Cow::Borrowed(src) => {
+			let (unchanged, rest) = src.split_at(first);
+			let mut collapsed = Vec::with_capacity(src.len());
+			collapsed.extend_from_slice(unchanged);
+			in_whitespace = unchanged.last().is_some_and(u8::is_ascii_whitespace);
+			collapsed.extend(rest.iter().copied().filter_map(|mut c| keep(&mut in_whitespace, &mut c).then_some(c)));
+			*val = Cow::Owned(collapsed);
+		}
+	}
 }
 
 pub fn remove_all_whitespace(val: &mut Bytes) {
