@@ -1,52 +1,47 @@
-use rustc_hash::FxHashMap;
-
 use crate::{
-    ast::{AttrVal, ElementClosingTag, NodeData},
-    parse::{
-        Code,
-        element::{ParsedTag, parse_element, parse_tag},
-    },
+    ast::{AttrVal, Attributes, EMPTY, ElementClosingTag, NodeData},
+    parse::{Parser, tokens::Token},
     spec::tag::{EMPTY_SLICE, ns::Namespace},
 };
 
 fn val(v: &[u8]) -> AttrVal {
     AttrVal {
-        value: v.to_vec(),
+        value: v.to_vec().into(),
         quote: None,
     }
 }
 
 #[test]
 fn test_parse_tag() {
-    let mut code = Code::new(
-    br###"<input type
+    let mut parser = Parser::new(
+        r###"<input type
 
 
 				 =
 			"password"  "a"  = "  b  "   :cd  /e /=fg 	= /\h /i/ /j/k/l m=n=o q==\r/s/ / t] = /u  / w=//>"###,
-  );
-    let tag = parse_tag(&mut code);
+    );
+    let tag = parser.next().unwrap();
     assert_eq!(
         tag,
-        ParsedTag {
+        Token::Start {
             attributes: {
-                let mut map = FxHashMap::<Vec<u8>, AttrVal>::default();
-                map.insert(b"type".to_vec(), val(b"password"));
-                map.insert(b"\"a\"".to_vec(), val(b"  b  "));
-                map.insert(b":cd".to_vec(), val(b""));
-                map.insert(b"e".to_vec(), val(b""));
-                map.insert(b"=fg".to_vec(), val(b"/\\h"));
-                map.insert(b"i".to_vec(), val(b""));
-                map.insert(b"j".to_vec(), val(b""));
-                map.insert(b"k".to_vec(), val(b""));
-                map.insert(b"l".to_vec(), val(b""));
-                map.insert(b"m".to_vec(), val(b"n=o"));
-                map.insert(b"q".to_vec(), val(b"=\\r/s/"));
-                map.insert(b"t]".to_vec(), val(b"/u"));
-                map.insert(b"w".to_vec(), val(b"//"));
+                let mut map = Attributes::new();
+                map.push((b"type".to_vec().into(), val(b"password")));
+                map.push((b"\"a\"".to_vec().into(), val(b"  b  ")));
+                map.push((b":cd".to_vec().into(), val(b"")));
+                map.push((b"e".to_vec().into(), val(b"")));
+                map.push((b"=fg".to_vec().into(), val(b"/\\h")));
+                map.push((b"i".to_vec().into(), val(b"")));
+                map.push((b"j".to_vec().into(), val(b"")));
+                map.push((b"k".to_vec().into(), val(b"")));
+                map.push((b"l".to_vec().into(), val(b"")));
+                map.push((b"m".to_vec().into(), val(b"n=o")));
+                map.push((b"q".to_vec().into(), val(b"=\\r/s/")));
+                map.push((b"t]".to_vec().into(), val(b"/u")));
+                map.push((b"w".to_vec().into(), val(b"//")));
                 map
             },
-            name: b"input".to_vec(),
+            name: b"input".to_vec().into(),
             self_closing: false,
         }
     );
@@ -54,21 +49,21 @@ fn test_parse_tag() {
 
 #[test]
 fn test_parse_element() {
-    let mut code = Code::new(br#"<a b=\"c\"></a>"#);
-    let elem = parse_element(&mut code, Namespace::Html, EMPTY_SLICE);
+    let mut parser = Parser::new(r#"<a b=\"c\"></a>"#);
+    let elem = parser.parse_element(Namespace::Html, EMPTY_SLICE);
     assert_eq!(
         elem,
         NodeData::Element {
             attributes: {
-                let mut map = FxHashMap::<Vec<u8>, AttrVal>::default();
-                map.insert(b"b".to_vec(), val(br#"\"c\""#));
+                let mut map = Attributes::new();
+                map.push((b"b".to_vec().into(), val(br#"\"c\""#)));
                 map
             },
             children: vec![],
             closing_tag: ElementClosingTag::Present,
-            name: b"a".to_vec(),
+            name: b"a".to_vec().into(),
             namespace: Namespace::Html,
-            next_sibling_element_name: Vec::new(),
+            next_sibling_element_name: EMPTY,
         }
     );
 }

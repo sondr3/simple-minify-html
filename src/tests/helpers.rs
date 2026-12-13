@@ -260,7 +260,8 @@ pub fn create_common_test_data() -> HashMap<&'static [u8], &'static [u8]> {
     t.insert(b"&#x2E", b".");
     t.insert(b"&#x2F", b"/");
     t.insert(b"&#x2f", b"/");
-    t.insert(b"&#x00", b"\0");
+    // A null character reference is U+FFFD as per the spec.
+    t.insert(b"&#x00", b"\xef\xbf\xbd");
     t.insert(b"&#x30", b"0");
     t.insert(b"&#x0030", b"0");
     t.insert(b"&#x000000000000000000000000000000000000000000030", b"0");
@@ -405,7 +406,8 @@ pub fn create_common_test_data() -> HashMap<&'static [u8], &'static [u8]> {
     }
 
     // processing instructions
-    t.insert(b"<?php hello??? >>  ?>", b"<?php hello??? >>  ?>");
+    // html5gum ends an instruction at the first `>`, the rest is text.
+    t.insert(b"<?php hello??? >>  ?>", b"<?php hello??? >> ?>");
     t.insert(b"av<?xml 1.0 ?>g", b"av<?xml 1.0 ?>g");
 
     // self closing svg
