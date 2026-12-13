@@ -160,8 +160,8 @@ pub fn minify_attr<'s>(
 	name: &[u8],
 	mut value_raw: Bytes<'s>,
 ) -> AttrMinified<'s> {
-	let cfg = ctx.cfg;
-	let attr_cfg = attribute_minification(ns, tag, name);
+	let config = ctx.config;
+	let attr_config = attribute_minification(ns, tag, name);
 
 	// A missing `target` means the current browsing context, unless a `<base>` says otherwise.
 	if !ctx.has_base
@@ -173,17 +173,19 @@ pub fn minify_attr<'s>(
 		return AttrMinified::Redundant;
 	};
 
-	let do_not_omit =
-		cfg.keep_input_type_text_attr && tag == b"input" && name == b"type" && value_raw.eq_ignore_ascii_case(b"text");
+	let do_not_omit = config.keep_input_type_text_attr
+		&& tag == b"input"
+		&& name == b"type"
+		&& value_raw.eq_ignore_ascii_case(b"text");
 
-	let should_collapse = attr_cfg.collapse;
-	let should_trim = attr_cfg.trim;
-	let should_lowercase = attr_cfg.case_insensitive;
+	let should_collapse = attr_config.collapse;
+	let should_trim = attr_config.trim;
+	let should_lowercase = attr_config.case_insensitive;
 	// `hidden="until-found"` is the one value of `hidden` that doesn't mean plain hidden.
-	let is_boolean = attr_cfg.boolean && !(name == b"hidden" && value_raw.eq_ignore_ascii_case(b"until-found"));
+	let is_boolean = attr_config.boolean && !(name == b"hidden" && value_raw.eq_ignore_ascii_case(b"until-found"));
 	// An attribute can have both redundant_if_empty and default_value, which means it has two default values: "" and default_value.
-	let redundant_if_empty = attr_cfg.redundant_if_empty;
-	let default_value = attr_cfg.default_value;
+	let redundant_if_empty = attr_config.redundant_if_empty;
+	let default_value = attr_config.default_value;
 
 	if is_meta_viewport {
 		remove_all_whitespace(&mut value_raw);
@@ -196,7 +198,7 @@ pub fn minify_attr<'s>(
 		if should_collapse {
 			collapse_whitespace(&mut value_raw);
 		};
-		if attr_cfg.collapse_css {
+		if attr_config.collapse_css {
 			collapse_css_whitespace(&mut value_raw);
 		};
 	};

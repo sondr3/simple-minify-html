@@ -11,20 +11,20 @@ pub mod rcdata;
 #[cfg(test)]
 mod tests;
 
-use crate::cfg::Cfg;
+use crate::config::Config;
 
 /// What minification needs to know beyond the node at hand.
 pub struct Ctx<'a> {
-	pub cfg: &'a Cfg,
+	pub config: &'a Config,
 	/// Whether the document may have a `<base>` element, which can change what a missing `target`
 	/// attribute means.
 	pub has_base: bool,
 }
 
 impl<'a> Ctx<'a> {
-	pub fn new(cfg: &'a Cfg, src: &[u8]) -> Self {
+	pub fn new(config: &'a Config, src: &[u8]) -> Self {
 		let has_base = memchr::memchr_iter(b'<', src)
 			.any(|i| src.get(i + 1..i + 5).is_some_and(|n| n.eq_ignore_ascii_case(b"base")));
-		Ctx { cfg, has_base }
+		Ctx { config, has_base }
 	}
 }

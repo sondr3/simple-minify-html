@@ -1,7 +1,7 @@
-use crate::cfg::Cfg;
+use crate::config::Config;
 
-pub fn minify_bang(cfg: &Cfg, out: &mut Vec<u8>, code: &[u8], ended: bool) {
-	if !cfg.remove_bangs {
+pub fn minify_bang(config: &Config, out: &mut Vec<u8>, code: &[u8], ended: bool) {
+	if !config.remove_bangs {
 		out.extend_from_slice(b"<!");
 		out.extend_from_slice(code);
 		if ended {

@@ -1,7 +1,7 @@
 /// Configuration settings that can be adjusted and passed to a minification function to change the
 /// minification approach.
 #[derive(Clone, Default)]
-pub struct Cfg {
+pub struct Config {
 	/// Do not omit closing tags when possible.
 	pub keep_closing_tags: bool,
 	/// Keep all comments.
@@ -18,9 +18,9 @@ pub struct Cfg {
 	pub remove_processing_instructions: bool,
 }
 
-impl Cfg {
+impl Config {
 	#[must_use]
-	pub fn new() -> Cfg {
-		Cfg::default()
+	pub fn new() -> Config {
+		Config::default()
 	}
 }

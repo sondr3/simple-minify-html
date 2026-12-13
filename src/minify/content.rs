@@ -80,15 +80,15 @@ fn can_omit_closing_tag(parser: &mut Parser, parent: &Content, name: &[u8]) -> b
 /// can't overflow the call stack.
 // TODO Document or fix: even though bangs/comments/etc. don't affect layout, we don't collapse/destroy-whole/trim combined text nodes across bangs/comments/etc., as that's too complex and is ambiguous about which nodes should whitespace be deleted from.
 pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, mut parser: Parser) {
-	let cfg = ctx.cfg;
+	let config = ctx.config;
 	let mut stack = vec![Content::new(EMPTY, Namespace::Html, false)];
 	// The attributes of the element at hand, kept around so that there is no allocation for each element.
 	let mut attrs = Vec::new();
 	while let Some(event) = parser.next() {
 		let content = stack.last_mut().expect("there is always the content of the document");
 		match event {
-			Event::Bang { code, ended } => minify_bang(cfg, out, &code, ended),
-			Event::Comment { code, ended } => minify_comment(cfg, out, &code, ended),
+			Event::Bang { code, ended } => minify_bang(config, out, &code, ended),
+			Event::Comment { code, ended } => minify_comment(config, out, &code, ended),
 			Event::Doctype { ended } => minify_doctype(out, ended),
 			Event::Start { attributes, mut kind, name, namespace } => {
 				content.found_first_text_or_elem = true;
@@ -126,14 +126,14 @@ pub fn minify_content(ctx: &Ctx, out: &mut Vec<u8>, mut parser: Parser) {
 			Event::End { omitted } => {
 				let Content { parent: name, .. } = stack.pop().expect("only an open element ends");
 				let content = stack.last_mut().expect("the content of the document doesn't end");
-				if !omitted && (cfg.keep_closing_tags || !can_omit_closing_tag(&mut parser, content, &name)) {
+				if !omitted && (config.keep_closing_tags || !can_omit_closing_tag(&mut parser, content, &name)) {
 					out.extend_from_slice(b"</");
 					out.extend_from_slice(&name);
 					out.push(b'>');
 				};
 				content.previous_sibling_element_name = name;
 			}
-			Event::Instruction { code, ended } => minify_instruction(cfg, out, &code, ended),
+			Event::Instruction { code, ended } => minify_instruction(config, out, &code, ended),
 			Event::RcdataContent { typ, text } => minify_rcdata(out, typ, &text),
 			Event::ScriptOrStyleContent { code, lang: _ } if code.is_empty() => {}
 			Event::ScriptOrStyleContent { code, lang } => match lang {

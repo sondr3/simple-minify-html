@@ -124,7 +124,7 @@ pub fn minify_element_start<'s>(
 	mut attributes: Attributes<'s>,
 	kind: ElementKind,
 ) -> Namespace {
-	let cfg = ctx.cfg;
+	let config = ctx.config;
 	let is_html = ns == Namespace::Html;
 
 	if is_html
@@ -165,7 +165,7 @@ pub fn minify_element_start<'s>(
 	let can_omit_opening_tag = is_html
 		&& !has_attributes
 		&& match tag_name {
-			b"html" | b"head" => !cfg.keep_html_and_head_opening_tags,
+			b"html" | b"head" => !config.keep_html_and_head_opening_tags,
 			// It is implied by a `<tr>`, as long as the parser isn't already in another table section or in a row
 			// at that point.
 			b"tbody" => {

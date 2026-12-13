@@ -2,7 +2,7 @@ mod helpers;
 
 use std::str::from_utf8;
 
-use crate::cfg::Cfg;
+use crate::config::Config;
 use crate::minify;
 #[cfg(feature = "css")]
 use crate::tests::helpers::create_common_css_test_data;
@@ -10,33 +10,33 @@ use crate::tests::helpers::create_common_css_test_data;
 use crate::tests::helpers::create_common_js_test_data;
 use crate::tests::helpers::create_common_test_data;
 
-pub fn eval_with_cfg(src: &'static [u8], expected: &'static [u8], cfg: Cfg) {
-	let min = minify(&src, Some(cfg)).unwrap();
+pub fn eval_with_config(src: &'static [u8], expected: &'static [u8], config: Config) {
+	let min = minify(&src, Some(config)).unwrap();
 	assert_eq!(from_utf8(&min).unwrap(), from_utf8(expected).unwrap(),);
 }
 
 #[cfg(feature = "js")]
 pub fn eval_with_js_min(src: &'static [u8], expected: &'static [u8]) -> () {
-	let cfg = Cfg::new();
-	eval_with_cfg(src, expected, cfg);
+	let config = Config::new();
+	eval_with_config(src, expected, config);
 }
 
 #[cfg(feature = "css")]
 pub fn eval_with_css_min(src: &'static [u8], expected: &'static [u8]) -> () {
-	let cfg = Cfg::new();
-	eval_with_cfg(src, expected, cfg);
+	let config = Config::new();
+	eval_with_config(src, expected, config);
 }
 
 pub fn eval(src: &'static [u8], expected: &'static [u8]) {
-	let mut cfg = Cfg::new();
+	let mut config = Config::new();
 	// Most common tests assume the following minifications aren't done.
-	cfg.keep_html_and_head_opening_tags = true;
-	eval_with_cfg(src, expected, cfg);
+	config.keep_html_and_head_opening_tags = true;
+	eval_with_config(src, expected, config);
 }
 
 // NOTE: This is different to `eval` as that enables `keep_html_and_head_opening_tags`.
 fn eval_without_keep_html_head(src: &'static [u8], expected: &'static [u8]) -> () {
-	eval_with_cfg(src, expected, Cfg::new());
+	eval_with_config(src, expected, Config::new());
 }
 
 #[test]
@@ -57,17 +57,17 @@ fn test_common() {
 #[test]
 fn test_keep_ssi_comments() {
 	eval(b"<!--#include >", b"");
-	let mut cfg = Cfg::default();
-	cfg.keep_ssi_comments = true;
-	eval_with_cfg(b"<!--#include >", b"<!--#include >", cfg);
+	let mut config = Config::default();
+	config.keep_ssi_comments = true;
+	eval_with_config(b"<!--#include >", b"<!--#include >", config);
 }
 
 #[test]
 fn test_keep_input_type_text_attr() {
 	eval(b"<input type=\"text\">", b"<input>");
-	let mut cfg = Cfg::default();
-	cfg.keep_input_type_text_attr = true;
-	eval_with_cfg(b"<input type=\"TExt\">", b"<input type=text>", cfg);
+	let mut config = Config::default();
+	config.keep_input_type_text_attr = true;
+	eval_with_config(b"<input type=\"TExt\">", b"<input type=text>", config);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn test_doctype_minification() {
 }
 
 fn eval_default(src: &'static [u8], expected: &'static [u8]) {
-	eval_with_cfg(src, expected, Cfg::new());
+	eval_with_config(src, expected, Config::new());
 }
 
 #[test]

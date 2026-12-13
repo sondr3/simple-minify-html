@@ -3,14 +3,14 @@
 use std::io::Write;
 
 use crate::ast::c14n::c14n_serialise;
-pub use crate::cfg::Cfg;
+pub use crate::config::Config;
 pub use crate::error::Error;
 use crate::minify::Ctx;
 use crate::minify::content::minify_content;
 use crate::parse::Parser;
 
 mod ast;
-mod cfg;
+mod config;
 mod entity;
 mod error;
 mod minify;
@@ -27,17 +27,17 @@ mod whitespace;
 /// # Arguments
 ///
 /// * `code` - A slice of bytes representing the source code to minify.
-/// * `cfg` - Configuration object to adjust minification approach.
+/// * `config` - Configuration object to adjust minification approach.
 ///
 /// # Examples
 ///
 /// ```
-/// use simple_minify_html::{Cfg, minify};
+/// use simple_minify_html::{Config, minify};
 ///
 /// let mut code: &[u8] = b"<p>  Hello, world!  </p>";
-/// let mut cfg = Cfg::new();
-/// cfg.keep_comments = true;
-/// let minified = minify(&code, Some(cfg)).unwrap();
+/// let mut config = Config::new();
+/// config.keep_comments = true;
+/// let minified = minify(&code, Some(config)).unwrap();
 /// assert_eq!(minified, b"<p>Hello, world!".to_vec());
 /// ```
 ///
@@ -45,8 +45,8 @@ mod whitespace;
 ///
 /// Returns [`Error::InvalidUtf8`] if the source code is not valid UTF-8, as code in another encoding
 /// can't be minified without corrupting it.
-pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Result<Vec<u8>, Error> {
-	Ok(minify_str(std::str::from_utf8(src)?, cfg))
+pub fn minify(src: &[u8], config: Option<Config>) -> Result<Vec<u8>, Error> {
+	Ok(minify_str(std::str::from_utf8(src)?, config))
 }
 
 /// Minifies HTML code that is already known to be UTF-8, which saves checking that it is.
@@ -59,10 +59,10 @@ pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Result<Vec<u8>, Error> {
 /// assert_eq!(minify_str("<p>  Hello, world!  </p>", None), b"<p>Hello, world!");
 /// ```
 #[must_use]
-pub fn minify_str(src: &str, cfg: Option<Cfg>) -> Vec<u8> {
+pub fn minify_str(src: &str, config: Option<Config>) -> Vec<u8> {
 	let mut out = Vec::with_capacity(src.len());
-	let cfg = cfg.unwrap_or_default();
-	let ctx = Ctx::new(&cfg, src.as_bytes());
+	let config = config.unwrap_or_default();
+	let ctx = Ctx::new(&config, src.as_bytes());
 	minify_content(&ctx, &mut out, Parser::new(src));
 	out.shrink_to_fit();
 	out
