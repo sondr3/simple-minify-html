@@ -17,17 +17,16 @@ maintenance = { status = "experimental" }
 
 [features]
 css = ["dep:lightningcss"]
-js = ["dep:oxc_minifier", "oxc_allocator", "oxc_codegen", "oxc_mangler", "oxc_parser", "oxc_span"]
+js = ["dep:oxc_minifier", "oxc_allocator", "oxc_codegen", "oxc_parser", "oxc_span"]
 
 [dependencies]
 aho-corasick = "1.1"
 astral-html = "=0.0.4"
-lightningcss = { version = "1.0.0-alpha.67", optional = true }
+lightningcss = { version = "1.0.0-alpha.72", optional = true }
 memchr = "2"
-oxc_allocator = { version = "0.77.0", optional = true }
-oxc_codegen = { version = "0.77.0", optional = true }
-oxc_mangler = { version = "0.77.0", optional = true }
-oxc_minifier = { version = "0.77.0", optional = true }
-oxc_parser = { version = "0.77.0", optional = true }
-oxc_span = { version = "0.77.0", optional = true }
+oxc_allocator = { version = "0.162.0", optional = true }
+oxc_codegen = { version = "0.162.0", optional = true }
+oxc_minifier = { version = "0.162.0", optional = true }
+oxc_parser = { version = "0.162.0", optional = true }
+oxc_span = { version = "0.162.0", optional = true }
 rustc-hash = "2.1.1"

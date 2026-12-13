@@ -412,6 +412,19 @@ pub fn create_common_js_test_data() -> HashMap<&'static [u8], &'static [u8]> {
 		b"<script>let a=1;</script>",
 	);
 
+	// Top-level bindings of a classic script are visible to other scripts, so they are kept as is.
+	t.insert(
+		b"<script>function unusedFn() { return 1; } var unusedVar = 2;</script>",
+		b"<script>function unusedFn(){return 1}var unusedVar=2;</script>",
+	);
+	// Module bindings are private to the module, so unused ones can go.
+	t.insert(
+		b"<script type=module>let unused = 1; console.log(2);</script>",
+		b"<script type=module>console.log(2);</script>",
+	);
+	// Code that fails to parse is left as is.
+	t.insert(b"<script> let a = ; </script>", b"<script>let a = ;</script>");
+
 	// js minification unintentional closing tag
 	/* TODO Reenable once unintentional script closing tag escaping is implemented in minify-js.
 	t.insert(

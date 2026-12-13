@@ -127,7 +127,8 @@ pub fn minify_content(
 				ScriptOrStyleLang::CSS => minify_css(out, &code),
 				ScriptOrStyleLang::Data => out.extend_from_slice(&code),
 				ScriptOrStyleLang::Json => out.extend_from_slice(trimmed(&code)),
-				ScriptOrStyleLang::JS | ScriptOrStyleLang::JSModule => minify_js(out, &code),
+				ScriptOrStyleLang::JS => minify_js(out, &code, false),
+				ScriptOrStyleLang::JSModule => minify_js(out, &code, true),
 			},
 			NodeData::Text { value } => {
 				let min = encode_entities(&value, false);
