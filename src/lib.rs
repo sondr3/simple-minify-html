@@ -46,14 +46,27 @@ mod whitespace;
 /// Returns [`Error::InvalidUtf8`] if the source code is not valid UTF-8, as code in another encoding
 /// can't be minified without corrupting it.
 pub fn minify(src: &[u8], cfg: Option<Cfg>) -> Result<Vec<u8>, Error> {
-	let src = std::str::from_utf8(src)?;
+	Ok(minify_str(std::str::from_utf8(src)?, cfg))
+}
+
+/// Minifies HTML code that is already known to be UTF-8, which saves checking that it is.
+///
+/// # Examples
+///
+/// ```
+/// use simple_minify_html::minify_str;
+///
+/// assert_eq!(minify_str("<p>  Hello, world!  </p>", None), b"<p>Hello, world!");
+/// ```
+#[must_use]
+pub fn minify_str(src: &str, cfg: Option<Cfg>) -> Vec<u8> {
 	let nodes = Parser::new(src).parse();
 	let mut out = Vec::with_capacity(src.len());
 	let cfg = cfg.unwrap_or_default();
 	let ctx = Ctx::new(&cfg, src.as_bytes());
 	minify_content(&ctx, &mut out, nodes);
 	out.shrink_to_fit();
-	Ok(out)
+	out
 }
 
 /// Writes UTF-8 HTML code in a canonical form.
